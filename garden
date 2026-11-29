@@ -20,12 +20,12 @@ end\
 do\
     local _ce = type(getgenv)==\"function\" and getgenv() or _G\
     if type(_ce)~=\"table\" then _ce=_G end\
-    local _cKey=\"__CactusHubAutoBrandingV7_upload_155714\"\
+    local _cKey=\"__CactusHubAutoBrandingV7_gardentowerdefense\"\
     local _session = tostring(game.PlaceId) .. \":\" .. tostring(game.JobId)\
     if _ce[_cKey] ~= _session then\
         _ce[_cKey] = _session\
 --[[\
-Cactus Hub branding / Info-tab Discord button — v7 (updated protected game).\
+Cactus Hub branding / Info-tab Discord button — v7 (Garden Tower Defense).\
 - Original Luraph-protected source follows this prelude byte-for-byte.\
 - Brand text (including minimized label) is watched from early autoexecute startup.\
 - Discord 'Press to Copy' is inserted in the existing Info tab BETWEEN the\
@@ -36,7 +36,7 @@ Cactus Hub branding / Info-tab Discord button — v7 (updated protected game).\
 \
 do\
     local BRAND = {\
-        FullTitle = \"Cactus Hub\",\
+        FullTitle = \"Cactus Hub | Garden Tower Defense\",\
         Discord = \"https://discord.gg/CP2RHTgbFT\",\
         Version = \"20261127-info-tab-autoexec-v7\",\
     }\
@@ -381,7 +381,7 @@ do\
     end)\
 end\
     else\
-        print(\"[Cactus Hub v7] Branding already running (updated)\")\
+        print(\"[Cactus Hub v7] Branding already running (gardentowerdefense)\")\
     end\
 end\
 "
@@ -404,12 +404,12 @@ end
 do
     local _ce = type(getgenv)=="function" and getgenv() or _G
     if type(_ce)~="table" then _ce=_G end
-    local _cKey="__CactusHubAutoBrandingV7_upload_155714"
+    local _cKey="__CactusHubAutoBrandingV7_gardentowerdefense"
     local _session = tostring(game.PlaceId) .. ":" .. tostring(game.JobId)
     if _ce[_cKey] ~= _session then
         _ce[_cKey] = _session
 --[[
-Cactus Hub branding / Info-tab Discord button — v7 (updated protected game).
+Cactus Hub branding / Info-tab Discord button — v7 (Garden Tower Defense).
 - Original Luraph-protected source follows this prelude byte-for-byte.
 - Brand text (including minimized label) is watched from early autoexecute startup.
 - Discord 'Press to Copy' is inserted in the existing Info tab BETWEEN the
@@ -420,7 +420,7 @@ Cactus Hub branding / Info-tab Discord button — v7 (updated protected game).
 
 do
     local BRAND = {
-        FullTitle = "Cactus Hub",
+        FullTitle = "Cactus Hub | Garden Tower Defense",
         Discord = "https://discord.gg/CP2RHTgbFT",
         Version = "20261127-info-tab-autoexec-v7",
     }
@@ -765,7 +765,7 @@ do
     end)
 end
     else
-        print("[Cactus Hub v7] Branding already running (updated)")
+        print("[Cactus Hub v7] Branding already running (gardentowerdefense)")
     end
 end
 
