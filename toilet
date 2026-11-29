@@ -20,7 +20,7 @@ end\
 do\
     local _ce = type(getgenv)==\"function\" and getgenv() or _G\
     if type(_ce)~=\"table\" then _ce=_G end\
-    local _cKey=\"__CactusHubAutoBrandingV7_ttd\"\
+    local _cKey=\"__CactusHubAutoBrandingV7_ttd_20261129_label_fix\"\
     local _session = tostring(game.PlaceId) .. \":\" .. tostring(game.JobId)\
     if _ce[_cKey] ~= _session then\
         _ce[_cKey] = _session\
@@ -325,6 +325,20 @@ do\
         return false\
     end\
 \
+    local function scanHiddenGuiText()\
+        local getter=type(getinstances)==\"function\" and getinstances or nil\
+        if type(getter)~=\"function\" then return end\
+        local list=safe(function() return getter() end)\
+        if type(list)~=\"table\" then return end\
+        for _,obj in ipairs(list) do\
+            if safe(function()\
+                return isText(obj) and obj:FindFirstAncestorWhichIsA(\"ScreenGui\")~=nil\
+            end) then\
+                consider(obj)\
+            end\
+        end\
+    end\
+\
     local function scanScreens()\
         for screen in pairs(screens) do\
             if screen and screen.Parent and not inserted[screen] then\
@@ -366,14 +380,22 @@ do\
             end)\
         end)\
         -- Recheck in case autoexecute started before LocalPlayer / PlayerGui / gethui.\
+        local hiddenScanCounter=0\
         while true do\
             safe(function()\
                 watchRoot(core)\
                 attachPlayer(players)\
                 local gui=type(gethui)==\"function\" and gethui() or nil\
                 if gui then watchRoot(gui) end\
+                local hidden=type(get_hidden_gui)==\"function\" and get_hidden_gui() or nil\
+                if hidden then watchRoot(hidden) end\
             end)\
             safe(scanScreens)\
+            hiddenScanCounter=hiddenScanCounter+1\
+            if hiddenScanCounter>=6 then\
+                hiddenScanCounter=0\
+                safe(scanHiddenGuiText)\
+            end\
             -- Recheck previously seen roots, not only newly added instances.\
             -- This also catches minimized labels overwritten after launch.\
             task.wait(0.85)\
@@ -404,7 +426,7 @@ end
 do
     local _ce = type(getgenv)=="function" and getgenv() or _G
     if type(_ce)~="table" then _ce=_G end
-    local _cKey="__CactusHubAutoBrandingV7_ttd"
+    local _cKey="__CactusHubAutoBrandingV7_ttd_20261129_label_fix"
     local _session = tostring(game.PlaceId) .. ":" .. tostring(game.JobId)
     if _ce[_cKey] ~= _session then
         _ce[_cKey] = _session
@@ -709,6 +731,20 @@ do
         return false
     end
 
+    local function scanHiddenGuiText()
+        local getter=type(getinstances)=="function" and getinstances or nil
+        if type(getter)~="function" then return end
+        local list=safe(function() return getter() end)
+        if type(list)~="table" then return end
+        for _,obj in ipairs(list) do
+            if safe(function()
+                return isText(obj) and obj:FindFirstAncestorWhichIsA("ScreenGui")~=nil
+            end) then
+                consider(obj)
+            end
+        end
+    end
+
     local function scanScreens()
         for screen in pairs(screens) do
             if screen and screen.Parent and not inserted[screen] then
@@ -750,14 +786,22 @@ do
             end)
         end)
         -- Recheck in case autoexecute started before LocalPlayer / PlayerGui / gethui.
+        local hiddenScanCounter=0
         while true do
             safe(function()
                 watchRoot(core)
                 attachPlayer(players)
                 local gui=type(gethui)=="function" and gethui() or nil
                 if gui then watchRoot(gui) end
+                local hidden=type(get_hidden_gui)=="function" and get_hidden_gui() or nil
+                if hidden then watchRoot(hidden) end
             end)
             safe(scanScreens)
+            hiddenScanCounter=hiddenScanCounter+1
+            if hiddenScanCounter>=6 then
+                hiddenScanCounter=0
+                safe(scanHiddenGuiText)
+            end
             -- Recheck previously seen roots, not only newly added instances.
             -- This also catches minimized labels overwritten after launch.
             task.wait(0.85)
