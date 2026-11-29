@@ -1,3 +1,775 @@
+-- Cactus Hub v7: re-apply BRANDING only after teleport; no protected game code included.
+local _cactusSourceTemplate = "-- Cactus Hub v7: re-apply BRANDING only after teleport; no protected game code included.\
+local _cactusSourceTemplate = %q\
+local _cactusRequeueScript = string.format(_cactusSourceTemplate, _cactusSourceTemplate)\
+local _cQueue = nil\
+if type(queue_on_teleport)==\"function\" then _cQueue=queue_on_teleport\
+elseif type(queueonteleport)==\"function\" then _cQueue=queueonteleport\
+elseif type(syn)==\"table\" and type(syn.queue_on_teleport)==\"function\" then _cQueue=syn.queue_on_teleport\
+end\
+if type(_cQueue)==\"function\" then\
+    local _ok,_err=pcall(_cQueue,_cactusRequeueScript)\
+    if _ok then\
+        print(\"[Cactus Hub v7] Branding scheduled for next teleport\")\
+    else\
+        warn(\"[Cactus Hub v7] Could not schedule branding after teleport: \" .. tostring(_err))\
+    end\
+else\
+    print(\"[Cactus Hub v7] No teleport-queue support; ensure the auto-execute entry runs the v7 file\")\
+end\
+do\
+    local _ce = type(getgenv)==\"function\" and getgenv() or _G\
+    if type(_ce)~=\"table\" then _ce=_G end\
+    local _cKey=\"__CactusHubAutoBrandingV7_ttd\"\
+    local _session = tostring(game.PlaceId) .. \":\" .. tostring(game.JobId)\
+    if _ce[_cKey] ~= _session then\
+        _ce[_cKey] = _session\
+--[[\
+Cactus Hub branding / Info-tab Discord button — v7 (latest Legacy TTD & TTD).\
+- Original Luraph-protected source follows this prelude byte-for-byte.\
+- Brand text (including minimized label) is watched from early autoexecute startup.\
+- Discord 'Press to Copy' is inserted in the existing Info tab BETWEEN the\
+  Information and Support sections, but only if both can be located reliably.\
+- No floating ScreenGui, no new standalone panel, no colors/logo changes.\
+- In-game compatibility depends on the protected UI's hierarchy; not guaranteed.\
+]]\
+\
+do\
+    local BRAND = {\
+        FullTitle = \"Cactus Hub | TTD\",\
+        Discord = \"https://discord.gg/CP2RHTgbFT\",\
+        Version = \"20261127-info-tab-autoexec-v7\",\
+    }\
+\
+    local function safe(fn)\
+        local ok,result=pcall(fn)\
+        if ok then return result end\
+        return nil\
+    end\
+    local function trim(t)\
+        return type(t)==\"string\" and t:match(\"^%%s*(.-)%%s*$\") or \"\"\
+    end\
+    local function discordLinks(t)\
+        if type(t)~=\"string\" then return t end\
+        local d=BRAND.Discord\
+        t=t:gsub(\"https?://discord%%.gg/[%%w_%%-]+\",d)\
+        t=t:gsub(\"https?://www%%.discord%%.gg/[%%w_%%-]+\",d)\
+        t=t:gsub(\"https?://discord%%.com/invite/[%%w_%%-]+\",d)\
+        t=t:gsub(\"https?://www%%.discord%%.com/invite/[%%w_%%-]+\",d)\
+        return t\
+    end\
+    local function replaceBrand(t)\
+        if type(t)~=\"string\" or #t>500 then return t end\
+        local old=t\
+        t=t:gsub(\"[Kk][Ee][Rr][Oo]%%s*[Hh][Uu][Bb]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Kk][Ee][Rr][Oo]'[Ss]%%s+[Hh][Uu][Bb]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Ee][Vv][Ee][Rr][Yy][Tt][Hh][Ii][Nn][Gg]%%s+[Aa][Rr][Ee]%%s+[Mm][Aa][Dd][Ee]%%s+[Bb][Yy]%%s+[Kk][Ee][Rr][Oo]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Ee][Vv][Ee][Rr][Yy][Tt][Hh][Ii][Nn][Gg]%%s+[Ii][Ss]%%s+[Mm][Aa][Dd][Ee]%%s+[Bb][Yy]%%s+[Kk][Ee][Rr][Oo]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Mm][Aa][Dd][Ee]%%s+[Bb][Yy]%%s+[Kk][Ee][Rr][Oo]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Aa][Uu][Tt][Hh][Oo][Rr]%%s*:%%s*[Kk][Ee][Rr][Oo]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Bb][Yy]%%s+[Kk][Ee][Rr][Oo]\", \"Cactus Hub\")\
+        t=t:gsub(\"[Kk][Ee][Rr][Oo]%%s+[Dd][Ii][Ss][Cc][Oo][Rr][Dd]\", \"Cactus Hub Discord\")\
+        t=t:gsub(\"[Kk][Ee][Rr][Oo]%%s+[Cc][Oo][Mm][Mm][Uu][Nn][Ii][Tt][Yy]\", \"Cactus Hub Community\")\
+        t=t:gsub(\"%%f[%%a][Kk][Ee][Rr][Oo]%%f[%%A]\", \"Cactus Hub\")\
+        t=discordLinks(t)\
+        if t~=old and trim(old):lower()==\"kero\" then return \"Cactus Hub\" end\
+        return t\
+    end\
+\
+    -- Handle old Discord copy/open callbacks where they resolve a global helper.\
+    local originals=setmetatable({},{__mode=\"k\"})\
+    local function patchEnv(env,key)\
+        if type(env)~=\"table\" then return end\
+        local old=safe(function() return env[key] end)\
+        if type(old)~=\"function\" or originals[old] then return end\
+        originals[old]=true\
+        safe(function()\
+            env[key]=function(first,...)\
+                if type(first)==\"string\" then return old(discordLinks(first),...) end\
+                return old(first,...)\
+            end\
+        end)\
+    end\
+    local function patchLinkHelpers()\
+        local envs={_G,safe(function()return getfenv(0)end),safe(function()return getgenv()end)}\
+        for _,env in ipairs(envs) do\
+            for _,key in ipairs({\"setclipboard\",\"toclipboard\",\"openurl\",\"open_url\"}) do\
+                patchEnv(env,key)\
+            end\
+        end\
+    end\
+    safe(patchLinkHelpers)\
+\
+    local tracked=setmetatable({},{__mode=\"k\"})\
+    local changing=setmetatable({},{__mode=\"k\"})\
+    local screens=setmetatable({},{__mode=\"k\"})\
+    local seenRoots=setmetatable({},{__mode=\"k\"})\
+    local seenPlayers=setmetatable({},{__mode=\"k\"})\
+    local inserted=setmetatable({},{__mode=\"k\"})\
+    local function isText(o)\
+        return o:IsA(\"TextLabel\") or o:IsA(\"TextButton\") or o:IsA(\"TextBox\")\
+    end\
+    local function rebrandText(o)\
+        if changing[o] then return end\
+        local prior=safe(function()return o.Text end)\
+        if type(prior)~=\"string\" then return end\
+        local newer=replaceBrand(prior)\
+        if newer==prior then return end\
+        changing[o]=true\
+        safe(function()o.Text=newer end)\
+        changing[o]=nil\
+    end\
+    local function consider(o)\
+        if o:IsA(\"ScreenGui\") then screens[o]=true end\
+        if not isText(o) then return end\
+        -- Re-run on every scan: a protected UI can recreate its label with\
+        -- the Kero value after the property-change event has fired.\
+        rebrandText(o)\
+        if tracked[o] then return end\
+        tracked[o]=true\
+        safe(function()\
+            o:GetPropertyChangedSignal(\"Text\"):Connect(function()\
+                rebrandText(o)\
+            end)\
+        end)\
+    end\
+    local function scanDescendants(root)\
+        safe(function()\
+            for _,obj in ipairs(root:GetDescendants()) do\
+                consider(obj)\
+            end\
+        end)\
+    end\
+    local function watchRoot(root)\
+        if not root then return end\
+        if not seenRoots[root] then\
+            seenRoots[root]=true\
+            safe(function()\
+                root.DescendantAdded:Connect(function(obj)\
+                    consider(obj)\
+                    -- A complete ScreenGui can be parented in one operation;\
+                    -- cover its pre-existing descendants as well.\
+                    if obj:IsA(\"ScreenGui\") then scanDescendants(obj) end\
+                end)\
+            end)\
+        end\
+        scanDescendants(root)\
+    end\
+\
+    local function copyInvite()\
+        local candidates={setclipboard,toclipboard}\
+        local g=safe(function() return getgenv() end)\
+        if type(g)==\"table\" then\
+            candidates[#candidates+1]=g.setclipboard\
+            candidates[#candidates+1]=g.toclipboard\
+        end\
+        for _,fn in ipairs(candidates) do\
+            if type(fn)==\"function\" then\
+                local ok,result=pcall(fn, BRAND.Discord)\
+                if ok and result~=false then return true end\
+            end\
+        end\
+        return false\
+    end\
+\
+    local function hasLayout(parent)\
+        return safe(function() return parent:FindFirstChildOfClass(\"UIListLayout\") end)\
+    end\
+    local function blockUnder(parent, child)\
+        local o=child\
+        while o and o.Parent~=parent do o=o.Parent end\
+        return o and o.Parent==parent and o or nil\
+    end\
+    local function layoutCandidate(information, support)\
+        local p=information.Parent\
+        while p and not p:IsA(\"ScreenGui\") do\
+            local layout=hasLayout(p)\
+            if layout and p:IsA(\"GuiObject\") then\
+                local a=blockUnder(p,information)\
+                local b=blockUnder(p,support)\
+                if a and b and a~=b and a:IsA(\"GuiObject\") and b:IsA(\"GuiObject\") then\
+                    return p,a,b,layout\
+                end\
+            end\
+            p=p.Parent\
+        end\
+        return nil\
+    end\
+\
+    local function orderedChildren(container)\
+        local items={}\
+        local kids=container:GetChildren()\
+        for i,child in ipairs(kids) do\
+            if child:IsA(\"GuiObject\") then\
+                items[#items+1]={obj=child,position=i,order=child.LayoutOrder,\
+                    y=safe(function()return child.AbsolutePosition.Y end) or 0}\
+            end\
+        end\
+        -- Existing layout order wins; use visual Y or creation order for ties.\
+        table.sort(items,function(a,b)\
+            if a.order~=b.order then return a.order<b.order end\
+            if a.y>0 and b.y>0 and math.abs(a.y-b.y)>1 then return a.y<b.y end\
+            return a.position<b.position\
+        end)\
+        return items\
+    end\
+\
+    local function tryInsertIntoScreen(screen)\
+        if not screen or not screen.Parent or inserted[screen] then return false end\
+        if screen:FindFirstChild(\"CactusHub_Info_DiscordCopy_v7\",true) then\
+            inserted[screen]=true\
+            return true\
+        end\
+        local information={}\
+        local support={}\
+        local hasBrand=false\
+        local descendants=safe(function()return screen:GetDescendants()end) or {}\
+        for _,o in ipairs(descendants) do\
+            if isText(o) then\
+                local txt=safe(function()return o.Text end)\
+                if type(txt)==\"string\" then\
+                    local lower=trim(txt):lower()\
+                    if lower==\"information\" then information[#information+1]=o end\
+                    if lower==\"support\" then support[#support+1]=o end\
+                    if lower:find(\"cactus hub\",1,true) or lower:find(\"kero\",1,true) then hasBrand=true end\
+                end\
+            end\
+        end\
+        if not hasBrand or #information==0 or #support==0 then return false end\
+        for _,inf in ipairs(information) do\
+            for _,sup in ipairs(support) do\
+                local parent,infBlock,supBlock,layout=layoutCandidate(inf,sup)\
+                if parent then\
+                    local children=orderedChildren(parent)\
+                    local infoAt, supportAt\
+                    for i,entry in ipairs(children) do\
+                        if entry.obj==infBlock then infoAt=i end\
+                        if entry.obj==supBlock then supportAt=i end\
+                    end\
+                    if infoAt and supportAt and infoAt<supportAt then\
+                        local item=Instance.new(\"Frame\")\
+                        item.Name=\"CactusHub_Info_DiscordCopy_v7\"\
+                        item.BackgroundTransparency=1\
+                        item.BorderSizePixel=0\
+                        item.Size=UDim2.new(1,0,0,76)\
+                        item.AutomaticSize=Enum.AutomaticSize.None\
+                        local padding=Instance.new(\"UIPadding\")\
+                        padding.PaddingTop=UDim.new(0,4)\
+                        padding.PaddingBottom=UDim.new(0,4)\
+                        padding.PaddingLeft=UDim.new(0,8)\
+                        padding.PaddingRight=UDim.new(0,8)\
+                        padding.Parent=item\
+                        local text=Instance.new(\"TextLabel\")\
+                        text.Name=\"DiscordHeading\"\
+                        text.BackgroundTransparency=1\
+                        text.Position=UDim2.fromOffset(0,0)\
+                        text.Size=UDim2.new(1,0,0,20)\
+                        text.Text=\"Discord\"\
+                        text.TextXAlignment=Enum.TextXAlignment.Left\
+                        text.TextColor3=Color3.fromRGB(235,242,237)\
+                        text.Font=Enum.Font.GothamBold\
+                        text.TextSize=14\
+                        text.Parent=item\
+                        local button=Instance.new(\"TextButton\")\
+                        button.Name=\"PressToCopy\"\
+                        button.Size=UDim2.new(1,0,0,37)\
+                        button.Position=UDim2.fromOffset(0,25)\
+                        button.BackgroundColor3=Color3.fromRGB(38,105,67)\
+                        button.BorderSizePixel=0\
+                        button.Text=\"Press to Copy\"\
+                        button.TextColor3=Color3.fromRGB(255,255,255)\
+                        button.TextSize=13\
+                        button.Font=Enum.Font.GothamSemibold\
+                        button.AutoButtonColor=true\
+                        button.Parent=item\
+                        local corner=Instance.new(\"UICorner\")\
+                        corner.CornerRadius=UDim.new(0,7)\
+                        corner.Parent=button\
+                        local notice=Instance.new(\"TextBox\")\
+                        notice.Name=\"InviteFallback\"\
+                        notice.Position=UDim2.fromOffset(0,25)\
+                        notice.Size=UDim2.new(1,0,0,37)\
+                        notice.Text=BRAND.Discord\
+                        notice.ClearTextOnFocus=false\
+                        notice.TextSize=12\
+                        notice.BackgroundColor3=Color3.fromRGB(25,45,33)\
+                        notice.TextColor3=Color3.fromRGB(255,255,255)\
+                        notice.Visible=false\
+                        notice.Parent=item\
+                        button.Activated:Connect(function()\
+                            if copyInvite() then\
+                                button.Text=\"Copied!\"\
+                                task.delay(2,function()\
+                                    if button.Parent then button.Text=\"Press to Copy\" end\
+                                end)\
+                            else\
+                                button.Visible=false\
+                                notice.Visible=true\
+                                pcall(function()notice:CaptureFocus()end)\
+                            end\
+                        end)\
+                        -- Set order for this Info-tab container only; maintain existing order.\
+                        for i,entry in ipairs(children) do\
+                            entry.obj.LayoutOrder=i*10\
+                        end\
+                        item.LayoutOrder=supportAt*10-5\
+                        layout.SortOrder=Enum.SortOrder.LayoutOrder\
+                        item.Parent=parent\
+                        inserted[screen]=true\
+                        print(\"[Cactus Hub] Discord Press to Copy inserted into Info tab\")\
+                        return true\
+                    end\
+                end\
+            end\
+        end\
+        return false\
+    end\
+\
+    local function scanScreens()\
+        for screen in pairs(screens) do\
+            if screen and screen.Parent and not inserted[screen] then\
+                safe(function()tryInsertIntoScreen(screen)end)\
+            end\
+        end\
+    end\
+\
+    local function attachPlayer(players)\
+        local lp=players.LocalPlayer\
+        if not lp then return end\
+        local pg=safe(function()return lp:FindFirstChildOfClass(\"PlayerGui\")end)\
+        if pg then\
+            -- Remove obsolete floating v4 Discord panel from a previous launch.\
+            safe(function()\
+                local old=pg:FindFirstChild(\"CactusHub_Discord_PressToCopy_v4\")\
+                if old then old:Destroy() end\
+            end)\
+            watchRoot(pg)\
+        end\
+        if seenPlayers[lp] then return end\
+        seenPlayers[lp]=true\
+        safe(function()\
+            lp.ChildAdded:Connect(function(o)\
+                if o:IsA(\"PlayerGui\") then watchRoot(o) end\
+            end)\
+        end)\
+    end\
+\
+    print(\"[Cactus Hub v7 ACTIVE: branding watcher started\")\
+    task.spawn(function()\
+        local players=game:GetService(\"Players\")\
+        local core=game:GetService(\"CoreGui\")\
+        watchRoot(core)\
+        attachPlayer(players)\
+        safe(function()\
+            players:GetPropertyChangedSignal(\"LocalPlayer\"):Connect(function()\
+                attachPlayer(players)\
+            end)\
+        end)\
+        -- Recheck in case autoexecute started before LocalPlayer / PlayerGui / gethui.\
+        while true do\
+            safe(function()\
+                watchRoot(core)\
+                attachPlayer(players)\
+                local gui=type(gethui)==\"function\" and gethui() or nil\
+                if gui then watchRoot(gui) end\
+            end)\
+            safe(scanScreens)\
+            -- Recheck previously seen roots, not only newly added instances.\
+            -- This also catches minimized labels overwritten after launch.\
+            task.wait(0.85)\
+        end\
+    end)\
+end\
+    else\
+        print(\"[Cactus Hub v7] Branding already running (ttd)\")\
+    end\
+end\
+"
+local _cactusRequeueScript = string.format(_cactusSourceTemplate, _cactusSourceTemplate)
+local _cQueue = nil
+if type(queue_on_teleport)=="function" then _cQueue=queue_on_teleport
+elseif type(queueonteleport)=="function" then _cQueue=queueonteleport
+elseif type(syn)=="table" and type(syn.queue_on_teleport)=="function" then _cQueue=syn.queue_on_teleport
+end
+if type(_cQueue)=="function" then
+    local _ok,_err=pcall(_cQueue,_cactusRequeueScript)
+    if _ok then
+        print("[Cactus Hub v7] Branding scheduled for next teleport")
+    else
+        warn("[Cactus Hub v7] Could not schedule branding after teleport: " .. tostring(_err))
+    end
+else
+    print("[Cactus Hub v7] No teleport-queue support; ensure the auto-execute entry runs the v7 file")
+end
+do
+    local _ce = type(getgenv)=="function" and getgenv() or _G
+    if type(_ce)~="table" then _ce=_G end
+    local _cKey="__CactusHubAutoBrandingV7_ttd"
+    local _session = tostring(game.PlaceId) .. ":" .. tostring(game.JobId)
+    if _ce[_cKey] ~= _session then
+        _ce[_cKey] = _session
+--[[
+Cactus Hub branding / Info-tab Discord button — v7 (latest Legacy TTD & TTD).
+- Original Luraph-protected source follows this prelude byte-for-byte.
+- Brand text (including minimized label) is watched from early autoexecute startup.
+- Discord 'Press to Copy' is inserted in the existing Info tab BETWEEN the
+  Information and Support sections, but only if both can be located reliably.
+- No floating ScreenGui, no new standalone panel, no colors/logo changes.
+- In-game compatibility depends on the protected UI's hierarchy; not guaranteed.
+]]
+
+do
+    local BRAND = {
+        FullTitle = "Cactus Hub | TTD",
+        Discord = "https://discord.gg/CP2RHTgbFT",
+        Version = "20261127-info-tab-autoexec-v7",
+    }
+
+    local function safe(fn)
+        local ok,result=pcall(fn)
+        if ok then return result end
+        return nil
+    end
+    local function trim(t)
+        return type(t)=="string" and t:match("^%s*(.-)%s*$") or ""
+    end
+    local function discordLinks(t)
+        if type(t)~="string" then return t end
+        local d=BRAND.Discord
+        t=t:gsub("https?://discord%.gg/[%w_%-]+",d)
+        t=t:gsub("https?://www%.discord%.gg/[%w_%-]+",d)
+        t=t:gsub("https?://discord%.com/invite/[%w_%-]+",d)
+        t=t:gsub("https?://www%.discord%.com/invite/[%w_%-]+",d)
+        return t
+    end
+    local function replaceBrand(t)
+        if type(t)~="string" or #t>500 then return t end
+        local old=t
+        t=t:gsub("[Kk][Ee][Rr][Oo]%s*[Hh][Uu][Bb]", "Cactus Hub")
+        t=t:gsub("[Kk][Ee][Rr][Oo]'[Ss]%s+[Hh][Uu][Bb]", "Cactus Hub")
+        t=t:gsub("[Ee][Vv][Ee][Rr][Yy][Tt][Hh][Ii][Nn][Gg]%s+[Aa][Rr][Ee]%s+[Mm][Aa][Dd][Ee]%s+[Bb][Yy]%s+[Kk][Ee][Rr][Oo]", "Cactus Hub")
+        t=t:gsub("[Ee][Vv][Ee][Rr][Yy][Tt][Hh][Ii][Nn][Gg]%s+[Ii][Ss]%s+[Mm][Aa][Dd][Ee]%s+[Bb][Yy]%s+[Kk][Ee][Rr][Oo]", "Cactus Hub")
+        t=t:gsub("[Mm][Aa][Dd][Ee]%s+[Bb][Yy]%s+[Kk][Ee][Rr][Oo]", "Cactus Hub")
+        t=t:gsub("[Aa][Uu][Tt][Hh][Oo][Rr]%s*:%s*[Kk][Ee][Rr][Oo]", "Cactus Hub")
+        t=t:gsub("[Bb][Yy]%s+[Kk][Ee][Rr][Oo]", "Cactus Hub")
+        t=t:gsub("[Kk][Ee][Rr][Oo]%s+[Dd][Ii][Ss][Cc][Oo][Rr][Dd]", "Cactus Hub Discord")
+        t=t:gsub("[Kk][Ee][Rr][Oo]%s+[Cc][Oo][Mm][Mm][Uu][Nn][Ii][Tt][Yy]", "Cactus Hub Community")
+        t=t:gsub("%f[%a][Kk][Ee][Rr][Oo]%f[%A]", "Cactus Hub")
+        t=discordLinks(t)
+        if t~=old and trim(old):lower()=="kero" then return "Cactus Hub" end
+        return t
+    end
+
+    -- Handle old Discord copy/open callbacks where they resolve a global helper.
+    local originals=setmetatable({},{__mode="k"})
+    local function patchEnv(env,key)
+        if type(env)~="table" then return end
+        local old=safe(function() return env[key] end)
+        if type(old)~="function" or originals[old] then return end
+        originals[old]=true
+        safe(function()
+            env[key]=function(first,...)
+                if type(first)=="string" then return old(discordLinks(first),...) end
+                return old(first,...)
+            end
+        end)
+    end
+    local function patchLinkHelpers()
+        local envs={_G,safe(function()return getfenv(0)end),safe(function()return getgenv()end)}
+        for _,env in ipairs(envs) do
+            for _,key in ipairs({"setclipboard","toclipboard","openurl","open_url"}) do
+                patchEnv(env,key)
+            end
+        end
+    end
+    safe(patchLinkHelpers)
+
+    local tracked=setmetatable({},{__mode="k"})
+    local changing=setmetatable({},{__mode="k"})
+    local screens=setmetatable({},{__mode="k"})
+    local seenRoots=setmetatable({},{__mode="k"})
+    local seenPlayers=setmetatable({},{__mode="k"})
+    local inserted=setmetatable({},{__mode="k"})
+    local function isText(o)
+        return o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
+    end
+    local function rebrandText(o)
+        if changing[o] then return end
+        local prior=safe(function()return o.Text end)
+        if type(prior)~="string" then return end
+        local newer=replaceBrand(prior)
+        if newer==prior then return end
+        changing[o]=true
+        safe(function()o.Text=newer end)
+        changing[o]=nil
+    end
+    local function consider(o)
+        if o:IsA("ScreenGui") then screens[o]=true end
+        if not isText(o) then return end
+        -- Re-run on every scan: a protected UI can recreate its label with
+        -- the Kero value after the property-change event has fired.
+        rebrandText(o)
+        if tracked[o] then return end
+        tracked[o]=true
+        safe(function()
+            o:GetPropertyChangedSignal("Text"):Connect(function()
+                rebrandText(o)
+            end)
+        end)
+    end
+    local function scanDescendants(root)
+        safe(function()
+            for _,obj in ipairs(root:GetDescendants()) do
+                consider(obj)
+            end
+        end)
+    end
+    local function watchRoot(root)
+        if not root then return end
+        if not seenRoots[root] then
+            seenRoots[root]=true
+            safe(function()
+                root.DescendantAdded:Connect(function(obj)
+                    consider(obj)
+                    -- A complete ScreenGui can be parented in one operation;
+                    -- cover its pre-existing descendants as well.
+                    if obj:IsA("ScreenGui") then scanDescendants(obj) end
+                end)
+            end)
+        end
+        scanDescendants(root)
+    end
+
+    local function copyInvite()
+        local candidates={setclipboard,toclipboard}
+        local g=safe(function() return getgenv() end)
+        if type(g)=="table" then
+            candidates[#candidates+1]=g.setclipboard
+            candidates[#candidates+1]=g.toclipboard
+        end
+        for _,fn in ipairs(candidates) do
+            if type(fn)=="function" then
+                local ok,result=pcall(fn, BRAND.Discord)
+                if ok and result~=false then return true end
+            end
+        end
+        return false
+    end
+
+    local function hasLayout(parent)
+        return safe(function() return parent:FindFirstChildOfClass("UIListLayout") end)
+    end
+    local function blockUnder(parent, child)
+        local o=child
+        while o and o.Parent~=parent do o=o.Parent end
+        return o and o.Parent==parent and o or nil
+    end
+    local function layoutCandidate(information, support)
+        local p=information.Parent
+        while p and not p:IsA("ScreenGui") do
+            local layout=hasLayout(p)
+            if layout and p:IsA("GuiObject") then
+                local a=blockUnder(p,information)
+                local b=blockUnder(p,support)
+                if a and b and a~=b and a:IsA("GuiObject") and b:IsA("GuiObject") then
+                    return p,a,b,layout
+                end
+            end
+            p=p.Parent
+        end
+        return nil
+    end
+
+    local function orderedChildren(container)
+        local items={}
+        local kids=container:GetChildren()
+        for i,child in ipairs(kids) do
+            if child:IsA("GuiObject") then
+                items[#items+1]={obj=child,position=i,order=child.LayoutOrder,
+                    y=safe(function()return child.AbsolutePosition.Y end) or 0}
+            end
+        end
+        -- Existing layout order wins; use visual Y or creation order for ties.
+        table.sort(items,function(a,b)
+            if a.order~=b.order then return a.order<b.order end
+            if a.y>0 and b.y>0 and math.abs(a.y-b.y)>1 then return a.y<b.y end
+            return a.position<b.position
+        end)
+        return items
+    end
+
+    local function tryInsertIntoScreen(screen)
+        if not screen or not screen.Parent or inserted[screen] then return false end
+        if screen:FindFirstChild("CactusHub_Info_DiscordCopy_v7",true) then
+            inserted[screen]=true
+            return true
+        end
+        local information={}
+        local support={}
+        local hasBrand=false
+        local descendants=safe(function()return screen:GetDescendants()end) or {}
+        for _,o in ipairs(descendants) do
+            if isText(o) then
+                local txt=safe(function()return o.Text end)
+                if type(txt)=="string" then
+                    local lower=trim(txt):lower()
+                    if lower=="information" then information[#information+1]=o end
+                    if lower=="support" then support[#support+1]=o end
+                    if lower:find("cactus hub",1,true) or lower:find("kero",1,true) then hasBrand=true end
+                end
+            end
+        end
+        if not hasBrand or #information==0 or #support==0 then return false end
+        for _,inf in ipairs(information) do
+            for _,sup in ipairs(support) do
+                local parent,infBlock,supBlock,layout=layoutCandidate(inf,sup)
+                if parent then
+                    local children=orderedChildren(parent)
+                    local infoAt, supportAt
+                    for i,entry in ipairs(children) do
+                        if entry.obj==infBlock then infoAt=i end
+                        if entry.obj==supBlock then supportAt=i end
+                    end
+                    if infoAt and supportAt and infoAt<supportAt then
+                        local item=Instance.new("Frame")
+                        item.Name="CactusHub_Info_DiscordCopy_v7"
+                        item.BackgroundTransparency=1
+                        item.BorderSizePixel=0
+                        item.Size=UDim2.new(1,0,0,76)
+                        item.AutomaticSize=Enum.AutomaticSize.None
+                        local padding=Instance.new("UIPadding")
+                        padding.PaddingTop=UDim.new(0,4)
+                        padding.PaddingBottom=UDim.new(0,4)
+                        padding.PaddingLeft=UDim.new(0,8)
+                        padding.PaddingRight=UDim.new(0,8)
+                        padding.Parent=item
+                        local text=Instance.new("TextLabel")
+                        text.Name="DiscordHeading"
+                        text.BackgroundTransparency=1
+                        text.Position=UDim2.fromOffset(0,0)
+                        text.Size=UDim2.new(1,0,0,20)
+                        text.Text="Discord"
+                        text.TextXAlignment=Enum.TextXAlignment.Left
+                        text.TextColor3=Color3.fromRGB(235,242,237)
+                        text.Font=Enum.Font.GothamBold
+                        text.TextSize=14
+                        text.Parent=item
+                        local button=Instance.new("TextButton")
+                        button.Name="PressToCopy"
+                        button.Size=UDim2.new(1,0,0,37)
+                        button.Position=UDim2.fromOffset(0,25)
+                        button.BackgroundColor3=Color3.fromRGB(38,105,67)
+                        button.BorderSizePixel=0
+                        button.Text="Press to Copy"
+                        button.TextColor3=Color3.fromRGB(255,255,255)
+                        button.TextSize=13
+                        button.Font=Enum.Font.GothamSemibold
+                        button.AutoButtonColor=true
+                        button.Parent=item
+                        local corner=Instance.new("UICorner")
+                        corner.CornerRadius=UDim.new(0,7)
+                        corner.Parent=button
+                        local notice=Instance.new("TextBox")
+                        notice.Name="InviteFallback"
+                        notice.Position=UDim2.fromOffset(0,25)
+                        notice.Size=UDim2.new(1,0,0,37)
+                        notice.Text=BRAND.Discord
+                        notice.ClearTextOnFocus=false
+                        notice.TextSize=12
+                        notice.BackgroundColor3=Color3.fromRGB(25,45,33)
+                        notice.TextColor3=Color3.fromRGB(255,255,255)
+                        notice.Visible=false
+                        notice.Parent=item
+                        button.Activated:Connect(function()
+                            if copyInvite() then
+                                button.Text="Copied!"
+                                task.delay(2,function()
+                                    if button.Parent then button.Text="Press to Copy" end
+                                end)
+                            else
+                                button.Visible=false
+                                notice.Visible=true
+                                pcall(function()notice:CaptureFocus()end)
+                            end
+                        end)
+                        -- Set order for this Info-tab container only; maintain existing order.
+                        for i,entry in ipairs(children) do
+                            entry.obj.LayoutOrder=i*10
+                        end
+                        item.LayoutOrder=supportAt*10-5
+                        layout.SortOrder=Enum.SortOrder.LayoutOrder
+                        item.Parent=parent
+                        inserted[screen]=true
+                        print("[Cactus Hub] Discord Press to Copy inserted into Info tab")
+                        return true
+                    end
+                end
+            end
+        end
+        return false
+    end
+
+    local function scanScreens()
+        for screen in pairs(screens) do
+            if screen and screen.Parent and not inserted[screen] then
+                safe(function()tryInsertIntoScreen(screen)end)
+            end
+        end
+    end
+
+    local function attachPlayer(players)
+        local lp=players.LocalPlayer
+        if not lp then return end
+        local pg=safe(function()return lp:FindFirstChildOfClass("PlayerGui")end)
+        if pg then
+            -- Remove obsolete floating v4 Discord panel from a previous launch.
+            safe(function()
+                local old=pg:FindFirstChild("CactusHub_Discord_PressToCopy_v4")
+                if old then old:Destroy() end
+            end)
+            watchRoot(pg)
+        end
+        if seenPlayers[lp] then return end
+        seenPlayers[lp]=true
+        safe(function()
+            lp.ChildAdded:Connect(function(o)
+                if o:IsA("PlayerGui") then watchRoot(o) end
+            end)
+        end)
+    end
+
+    print("[Cactus Hub v7 ACTIVE: branding watcher started")
+    task.spawn(function()
+        local players=game:GetService("Players")
+        local core=game:GetService("CoreGui")
+        watchRoot(core)
+        attachPlayer(players)
+        safe(function()
+            players:GetPropertyChangedSignal("LocalPlayer"):Connect(function()
+                attachPlayer(players)
+            end)
+        end)
+        -- Recheck in case autoexecute started before LocalPlayer / PlayerGui / gethui.
+        while true do
+            safe(function()
+                watchRoot(core)
+                attachPlayer(players)
+                local gui=type(gethui)=="function" and gethui() or nil
+                if gui then watchRoot(gui) end
+            end)
+            safe(scanScreens)
+            -- Recheck previously seen roots, not only newly added instances.
+            -- This also catches minimized labels overwritten after launch.
+            task.wait(0.85)
+        end
+    end)
+end
+    else
+        print("[Cactus Hub v7] Branding already running (ttd)")
+    end
+end
+
+-- ORIGINAL PROTECTED UPDATED SOURCE: EXACT BYTES FOLLOW
 --!nocheck
 --!nolint
 -- Obscura [f8e721f8c6855adb]
