@@ -1,422 +1,345 @@
--- Cactus Hub TTD | Compact Dark v8 | full-card anchor
--- Cosmetic only. Original 534771-byte updated source preserved. No changes to original protections.
-
+-- Cactus Hub TTD | Updated Compact Dark v9 | Discord panel rebuilt
+-- Cosmetic layer; protected release appended completely unchanged.
 task.defer(function()
     local ok, err = pcall(function()
--- Cactus Hub TTD | v8 native-card compact dark cosmetic layer
--- Uses original Roblox UI descendants as anchors (no screen coordinates).
--- Original labels, features, and protection logic are not modified.
--- Cosmetic UI layer; does not edit the protected source or its runtime checks.
+-- Cactus Hub TTD | v9 cosmetic layer
+-- Attaches to the existing WindUI; does not modify the protected TTD source.
+-- The Discord panel is rebuilt from scratch. No extra author-credit line.
 
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local TextService = game:GetService("TextService")
 local player = Players.LocalPlayer
-local INVITE = "https://discord.gg/CP2RHTgbFT"
-local PREFIX = "[Cactus TTD v8] "
 local env = (type(getgenv) == "function" and getgenv()) or _G
-
+local PREFIX = "[Cactus TTD v9] "
+local INVITE = "https://discord.gg/CP2RHTgbFT"
 if not player then
-    warn(PREFIX .. "No player. Run in Toilet Tower Defense.")
+    warn(PREFIX .. "Player not available")
     return
 end
 
--- Clean only previous Cactus cosmetic widgets.
-for _, name in ipairs({"__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop", "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop"}) do
-    if type(env[name]) == "function" then
-        pcall(env[name])
-    end
+-- Shut down any previous add-ons before creating this one.
+for _, key in ipairs({
+    "__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop",
+    "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop", "__CactusTTDv9Stop"
+}) do
+    if type(env[key]) == "function" then pcall(env[key]) end
 end
 
 local active = true
-local subtitlePatch, infoPatch
-local anchoredAuthor, anchoredCard, anchoredInfo
-local clipboardButton, fallbackInput
-local lastStatus = 0
+local currentScreen, currentAuthor, currentInfo
+local brand, cardPanel, copyButton, copyBox
+local cleanupConnection, lastNotice = nil, 0
 
-local function create(kind, parent, config)
-    local object = Instance.new(kind)
-    for key, value in pairs(config) do
-        object[key] = value
-    end
-    object.Parent = parent
-    return object
-end
+local outdatedNames = {
+    CactusTTD_Subtitle_v5 = true, CactusTTD_Subtitle_v6 = true,
+    CactusTTD_Subtitle_v7 = true, CactusTTD_Subtitle_v8 = true,
+    CactusTTD_CommunityCard_v5 = true, CactusTTD_CommunityCard_v6 = true,
+    CactusTTD_CommunityCard_v7 = true, CactusTTD_CommunityCard_v8 = true,
+    CactusTTD_DiscordPanel_v8 = true,
+}
 
-local function normalize(s)
-    return (tostring(s or ""):gsub("<[^>]*>", ""):gsub("%s+", " "):lower():match("^%s*(.-)%s*$"))
-end
-
-local function collectLabels(screen)
-    local found = {}
-    for _, instance in ipairs(screen:GetDescendants()) do
-        if instance:IsA("TextLabel") then
-            local text = normalize(instance.Text)
-            if text == "toilet tower defense hub" then
-                found.title = instance
-            elseif text == "kero" and instance.AbsoluteSize.X < 90 then
-                if not found.author or instance.AbsoluteSize.X < found.author.AbsoluteSize.X then
-                    found.author = instance
-                end
-            elseif text == "everything are made by kero" then
-                found.info = instance
-            elseif text:find("feel free to join discord", 1, true) then
-                found.description = instance
-            elseif text == "support" then
-                found.support = instance
-            end
-        end
-    end
-    if found.title and found.author then return found end
-end
-
-local function findHub()
-    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
-    if type(gethui) == "function" then
-        local ok, gui = pcall(gethui)
-        if ok then table.insert(roots, gui) end
-    end
-    for _, node in ipairs(roots) do
-        if node then
-            local screens = {}
-            if node:IsA("ScreenGui") and node.Name == "WindUI" then
-                table.insert(screens, node)
-            end
-            for _, child in ipairs(node:GetDescendants()) do
-                if child:IsA("ScreenGui") and child.Name == "WindUI" then
-                    table.insert(screens, child)
-                end
-            end
-            for _, screen in ipairs(screens) do
-                local labels = collectLabels(screen)
-                if labels then return screen, labels end
-            end
-        end
-    end
-end
-
-local function findCard(info, description, support, screen)
-    if not (info and description) then return nil end
-    local infoPos = info.AbsolutePosition
-    local descPos = description.AbsolutePosition
-    local contentLeft = math.min(infoPos.X, descPos.X)
-    local contentRight = math.max(infoPos.X + info.AbsoluteSize.X,
-        descPos.X + description.AbsoluteSize.X)
-    local contentBottom = math.max(infoPos.Y + info.AbsoluteSize.Y,
-        descPos.Y + description.AbsoluteSize.Y)
-    local supportTop = support and support.AbsolutePosition.Y or math.huge
-
-    local best, bestScore
-    local candidate = info.Parent
-    while candidate and candidate ~= screen do
-        if candidate:IsA("GuiObject") and description:IsDescendantOf(candidate)
-                and (not support or not support:IsDescendantOf(candidate)) then
-            local ap, sz = candidate.AbsolutePosition, candidate.AbsoluteSize
-            local right, bottom = ap.X + sz.X, ap.Y + sz.Y
-            local visibleBackground = candidate.BackgroundTransparency < 0.96
-            local enoughRoom = ap.X <= contentLeft + 5
-                and right >= contentRight - 5
-                and ap.Y <= infoPos.Y + 5
-                and bottom >= contentBottom - 3
-                and (not support or bottom < supportTop - 3)
-            if visibleBackground and enoughRoom then
-                -- Prefer the full native card, not a short inner row holding text.
-                local corner = candidate:FindFirstChildOfClass("UICorner")
-                local widthPenalty = math.max(0, sz.X - (contentRight - contentLeft) - 40) * 0.15
-                local score = sz.Y + (corner and 15 or 0) - widthPenalty
-                if not best or score > bestScore then
-                    best, bestScore = candidate, score
-                end
-            end
-        end
-        candidate = candidate.Parent
-    end
-    return best
-end
-
-local function inheritedColor(label)
-    local node = label.Parent
-    while node and not node:IsA("ScreenGui") do
-        if node:IsA("GuiObject") and node.BackgroundTransparency < 0.85 then
-            return node.BackgroundColor3
-        end
-        node = node.Parent
-    end
-    return Color3.fromRGB(29, 31, 33)
-end
-
-local function removeSubtitle()
-    if subtitlePatch then pcall(function() subtitlePatch:Destroy() end) end
-    subtitlePatch, anchoredAuthor = nil, nil
-end
-
-local function removeInfo()
-    if infoPatch then pcall(function() infoPatch:Destroy() end) end
-    infoPatch, anchoredCard, anchoredInfo, clipboardButton, fallbackInput = nil, nil, nil, nil, nil
+local function newObject(kind, parent, props)
+    local obj = Instance.new(kind)
+    for k, v in pairs(props) do obj[k] = v end
+    obj.Parent = parent
+    return obj
 end
 
 local function stop()
     active = false
-    removeSubtitle()
-    removeInfo()
+    if cleanupConnection then cleanupConnection:Disconnect(); cleanupConnection = nil end
+    if brand then pcall(function() brand:Destroy() end) end
+    if cardPanel then pcall(function() cardPanel:Destroy() end) end
+    brand, cardPanel, currentAuthor, currentInfo, copyButton, copyBox = nil, nil, nil, nil, nil, nil
 end
-env.__CactusTTDv8Stop = stop
+env.__CactusTTDv9Stop = stop
 
-local previousOverlaysCleared = setmetatable({}, {__mode = "k"})
-local obsoleteNames = {
-    CactusTTD_Subtitle_v5 = true,
-    CactusTTD_Subtitle_v6 = true,
-    CactusTTD_Subtitle_v7 = true,
-    CactusTTD_CommunityCard_v5 = true,
-    CactusTTD_CommunityCard_v6 = true,
-    CactusTTD_CommunityCard_v7 = true,
-}
-local function clearOldWidgets(screen)
-    if previousOverlaysCleared[screen] then return end
-    previousOverlaysCleared[screen] = true
-    local removed = 0
+local function scrubOld(screen)
     for _, obj in ipairs(screen:GetDescendants()) do
-        if obsoleteNames[obj.Name] then
+        if outdatedNames[obj.Name] then
             pcall(function() obj:Destroy() end)
-            removed += 1
+        elseif obj.Name == "OriginalCredit" then
+            -- Delete only the credit *we* added in old Cactus panels;
+            -- do not touch original WindUI labels.
+            local parent = obj.Parent
+            if parent and tostring(parent.Name):match("^CactusTTD_") then
+                pcall(function() obj:Destroy() end)
+            end
         end
     end
-    if removed > 0 then
-        print(PREFIX .. "Removed " .. removed .. " older Cactus overlay widgets.")
+end
+
+local function lowerText(t)
+    return tostring(t or ""):gsub("<[^>]*>", ""):gsub("%s+", " "):lower():match("^%s*(.-)%s*$")
+end
+
+local function findLabels(screen)
+    local result = {}
+    for _, obj in ipairs(screen:GetDescendants()) do
+        if obj:IsA("TextLabel") and not obj.Name:match("^CactusTTD_") then
+            local s = lowerText(obj.Text)
+            if s == "toilet tower defense hub" then
+                result.title = obj
+            elseif s == "kero" and obj.AbsoluteSize.X < 90 then
+                if not result.author or obj.AbsoluteSize.X < result.author.AbsoluteSize.X then
+                    result.author = obj
+                end
+            elseif s == "everything are made by kero" then
+                result.info = obj
+            elseif s:find("feel free to join discord", 1, true) then
+                result.desc = obj
+            elseif s == "support" then
+                result.support = obj
+            end
+        end
+    end
+    if result.title and result.author then return result end
+end
+
+local function findWindow()
+    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
+    if type(gethui) == "function" then
+        local ok, gui = pcall(gethui)
+        if ok and gui then roots[#roots + 1] = gui end
+    end
+    for _, root in ipairs(roots) do
+        if root then
+            local candidates = {}
+            if root:IsA("ScreenGui") and root.Name == "WindUI" then
+                candidates[#candidates + 1] = root
+            end
+            for _, obj in ipairs(root:GetDescendants()) do
+                if obj:IsA("ScreenGui") and obj.Name == "WindUI" then
+                    candidates[#candidates + 1] = obj
+                end
+            end
+            for _, gui in ipairs(candidates) do
+                local labels = findLabels(gui)
+                if labels then return gui, labels end
+            end
+        end
     end
 end
 
-local function attachSubtitle(label)
-    if anchoredAuthor == label and subtitlePatch and subtitlePatch.Parent == label then return end
-    removeSubtitle()
-    -- Place patch INSIDE the original author TextLabel. Its origin is therefore
-    -- exactly the original Kero text position, including UIScale and dragging.
-    subtitlePatch = create("Frame", label, {
-        Name = "CactusTTD_Subtitle_v8",
-        Position = UDim2.fromScale(0, 0),
-        Size = UDim2.fromOffset(74, math.max(11, label.TextSize + 3)),
-        BackgroundColor3 = inheritedColor(label),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Active = false,
+local function windowColor(label)
+    local p = label.Parent
+    while p and not p:IsA("ScreenGui") do
+        if p:IsA("GuiObject") and p.BackgroundTransparency < 0.84 then
+            return p.BackgroundColor3
+        end
+        p = p.Parent
+    end
+    return Color3.fromRGB(31, 33, 35)
+end
+
+local function attachBrand(label)
+    if currentAuthor == label and brand and brand.Parent == label then return end
+    if brand then brand:Destroy() end
+    brand = newObject("Frame", label, {
+        Name = "CactusTTD_Subtitle_v9", BackgroundColor3 = windowColor(label),
+        BackgroundTransparency = 0, BorderSizePixel = 0, Active = false,
+        Position = UDim2.fromScale(0, 0), Size = UDim2.fromOffset(74, math.max(11, label.TextSize + 3)),
         ZIndex = math.max(label.ZIndex + 2, 900),
     })
-    local subtitle = create("TextLabel", subtitlePatch, {
-        Name = "CactusHubBrand",
-        Position = UDim2.fromOffset(0, 0),
-        Size = UDim2.fromScale(1, 1),
-        Text = "Cactus Hub",
-        Font = label.Font,
-        TextSize = label.TextSize,
-        TextScaled = label.TextScaled,
-        TextColor3 = label.TextColor3,
-        TextXAlignment = label.TextXAlignment,
-        TextYAlignment = label.TextYAlignment,
-        TextWrapped = false,
-        BackgroundTransparency = 1,
-        ZIndex = math.max(label.ZIndex + 3, 901),
+    newObject("TextLabel", brand, {
+        Name = "CactusHubBrand", Text = "Cactus Hub", Font = label.Font,
+        TextSize = label.TextSize, TextScaled = label.TextScaled,
+        TextColor3 = label.TextColor3, TextXAlignment = label.TextXAlignment,
+        TextYAlignment = label.TextYAlignment, TextWrapped = false,
+        BackgroundTransparency = 1, Position = UDim2.fromScale(0, 0),
+        Size = UDim2.fromScale(1, 1), ZIndex = brand.ZIndex + 1,
     })
-    local ok, textWidth = pcall(function()
+    local ok, w = pcall(function()
         return TextService:GetTextSize("Cactus Hub", label.TextSize, label.Font, Vector2.new(300, 40)).X
     end)
-    subtitlePatch.Size = UDim2.fromOffset((ok and math.ceil(textWidth + 6)) or 74, math.max(11, label.TextSize + 3))
-    anchoredAuthor = label
-    print(PREFIX .. "Subtitle attached to the original author label.")
+    brand.Size = UDim2.fromOffset((ok and math.ceil(w + 6)) or 74, math.max(11, label.TextSize + 3))
+    currentAuthor = label
 end
 
--- Expand across the entire native Information rectangle, including the old
--- multi-line invite description. Stop before the Support section.
--- All coordinates are calculated from attached UI objects; they respond to
--- original dragging, UIScale changes, and responsive resizing.
-local function infoGeometry(card, infoLabel, description, support)
-    local infoPos = infoLabel.AbsolutePosition
-    local descPos = description.AbsolutePosition
-    local left, top, width, height
-
-    if card then
-        local p, sz = card.AbsolutePosition, card.AbsoluteSize
-        left, top, width, height = p.X, p.Y, sz.X, sz.Y
-    else
-        -- Read-only geometry fallback: text + natural padding, before Support.
-        left = math.min(infoPos.X, descPos.X) - 10
-        top = infoPos.Y - 9
-        local right = math.max(infoPos.X + infoLabel.AbsoluteSize.X,
-            descPos.X + description.AbsoluteSize.X) + 10
-        width = right - left
-        local descBottom = descPos.Y + description.AbsoluteSize.Y
-        local bottom = descBottom + 20
-        if support and support.AbsolutePosition.Y > descBottom then
-            bottom = math.min(support.AbsolutePosition.Y - 17,
-                math.max(bottom, descBottom + (support.AbsolutePosition.Y - descBottom) * 0.43))
+-- Find the native rounded Information rectangle by size and rendered background.
+-- Unlike v8, this is not limited to ancestors of a small TextLabel.
+local function findNativeCard(gui, info, desc, support)
+    local ip, dp = info.AbsolutePosition, desc.AbsolutePosition
+    local ib, db = info.AbsoluteSize, desc.AbsoluteSize
+    local left = math.min(ip.X, dp.X)
+    local right = math.max(ip.X + ib.X, dp.X + db.X)
+    local top = math.min(ip.Y, dp.Y)
+    local bottom = math.max(ip.Y + ib.Y, dp.Y + db.Y)
+    local supportY = support and support.AbsolutePosition.Y or math.huge
+    local best, bestScore
+    for _, obj in ipairs(gui:GetDescendants()) do
+        if obj:IsA("GuiObject") and obj ~= info and obj ~= desc and obj ~= support
+            and obj.BackgroundTransparency < 0.94 and obj.Visible then
+            local p, sz = obj.AbsolutePosition, obj.AbsoluteSize
+            local endX, endY = p.X + sz.X, p.Y + sz.Y
+            if sz.X >= (right - left) + 4 and sz.Y >= (bottom - top) + 5
+                and p.X <= left + 3 and endX >= right - 3
+                and p.Y <= top + 4 and endY >= bottom - 2
+                and endY < supportY - 2 and p.Y > top - 100 then
+                local padding = math.abs((left - p.X) - (endX - right))
+                local corner = obj:FindFirstChildOfClass("UICorner")
+                local score = math.abs((sz.X - (right - left)) - 16)
+                    + math.abs((top - p.Y) - 10) * 1.7
+                    + padding * 0.35
+                    + (corner and -5 or 0)
+                if not best or score < bestScore then best, bestScore = obj, score end
+            end
         end
-        height = bottom - top
     end
-    -- Never cross into Support; avoid partial overlays or zero-size cards.
-    if support and support.AbsolutePosition.Y > top then
-        height = math.min(height, support.AbsolutePosition.Y - 12 - top)
-    end
-    height = math.max(height, 56)
-    width = math.max(width, 150)
-    local anchorWidth = math.max(1, infoLabel.AbsoluteSize.X)
-    local anchorHeight = math.max(1, infoLabel.AbsoluteSize.Y)
-    return (left - infoPos.X) / anchorWidth,
-        (top - infoPos.Y) / anchorHeight,
-        width / anchorWidth, height / anchorHeight
+    return best
 end
 
-local function attachInfo(card, infoLabel, description, support)
-    local dx, dy, sx, sy = infoGeometry(card, infoLabel, description, support)
-    if anchoredCard == (card or infoLabel) and anchoredInfo == infoLabel and infoPatch and infoPatch.Parent == infoLabel then
-        infoPatch.Position = UDim2.fromScale(dx, dy)
-        infoPatch.Size = UDim2.fromScale(sx, sy)
+-- Use the native card's width and top, but never end halfway through the card.
+-- Bottom is set just above Support, which is a reliable anchor within WindUI.
+local function cardBounds(gui, info, desc, support)
+    local native = findNativeCard(gui, info, desc, support)
+    local ip, dp = info.AbsolutePosition, desc.AbsolutePosition
+    local ie, de = info.AbsoluteSize, desc.AbsoluteSize
+    local left = math.min(ip.X, dp.X) - 10
+    local right = math.max(ip.X + ie.X, dp.X + de.X) + 10
+    local top = math.min(ip.Y, dp.Y) - 10
+    local bottom = math.max(ip.Y + ie.Y, dp.Y + de.Y) + 20
+    if native then
+        local cp, cs = native.AbsolutePosition, native.AbsoluteSize
+        left, right, top, bottom = cp.X, cp.X + cs.X, cp.Y, cp.Y + cs.Y
+    end
+    if support then
+        local supportY = support.AbsolutePosition.Y
+        if supportY > top + 40 then
+            -- Older versions stopped above the original description. The new
+            -- panel reaches the full card bottom with a gap before Support.
+            bottom = math.max(bottom, supportY - math.max(8, support.AbsoluteSize.Y * 0.32))
+            bottom = math.min(bottom, supportY - 6)
+        end
+    end
+    local width = math.max(140, right - left)
+    local height = math.max(54, bottom - top)
+    -- Relative to the real original text element. No fixed screen coordinates;
+    -- this follows WindUI dragging and UIScale exactly as the successful v6 did.
+    return UDim2.fromScale((left - ip.X) / math.max(1, ie.X),
+                            (top - ip.Y) / math.max(1, ie.Y)),
+           UDim2.fromScale(width / math.max(1, ie.X),
+                           height / math.max(1, ie.Y)), native
+end
+
+local function createCard(gui, info, desc, support)
+    local position, size, native = cardBounds(gui, info, desc, support)
+    if cardPanel and currentInfo == info and cardPanel.Parent == info then
+        cardPanel.Position = position
+        cardPanel.Size = size
         return
     end
-    removeInfo()
-    -- Parent to the native Information label for stable drag/scale behavior.
-    infoPatch = create("Frame", infoLabel, {
-        Name = "CactusTTD_CommunityCard_v8",
-        Position = UDim2.fromScale(dx, dy),
-        Size = UDim2.fromScale(sx, sy),
-        BackgroundColor3 = card and card.BackgroundTransparency < 0.98
-            and card.BackgroundColor3 or Color3.fromRGB(49, 51, 53),
-        BackgroundTransparency = 0,
-        BorderSizePixel = 0,
-        Active = false,
-        ZIndex = math.max(infoLabel.ZIndex + 2, 900),
+    if cardPanel then cardPanel:Destroy() end
+    cardPanel = newObject("Frame", info, {
+        Name = "CactusTTD_DiscordPanel_v9", Position = position, Size = size,
+        BackgroundColor3 = native and native.BackgroundColor3 or Color3.fromRGB(50, 52, 54),
+        BackgroundTransparency = 0, BorderSizePixel = 0,
+        Active = false, ZIndex = math.max(info.ZIndex + 3, 900),
     })
-    local originalCorner = card and card:FindFirstChildOfClass("UICorner")
-    create("UICorner", infoPatch, {
-        CornerRadius = originalCorner and originalCorner.CornerRadius or UDim.new(0, 7)
+    newObject("UICorner", cardPanel, {
+        CornerRadius = native and native:FindFirstChildOfClass("UICorner")
+            and native:FindFirstChildOfClass("UICorner").CornerRadius or UDim.new(0, 8),
     })
-    local z = infoPatch.ZIndex + 1
-    create("TextLabel", infoPatch, {
-        Name = "CommunityHeading",
-        Text = "Cactus Hub  ·  Discord",
-        Font = Enum.Font.GothamSemibold,
-        TextColor3 = Color3.fromRGB(237, 239, 238),
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        BackgroundTransparency = 1,
-        Position = UDim2.new(0, 12, 0, 10),
-        Size = UDim2.new(1, -115, 0, 16),
-        ZIndex = z,
+    local z = cardPanel.ZIndex + 1
+    newObject("TextLabel", cardPanel, {
+        Name = "CommunityHeading", Text = "Cactus Hub  ·  Discord",
+        Font = Enum.Font.GothamSemibold, TextColor3 = Color3.fromRGB(240, 240, 240),
+        TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left,
+        BackgroundTransparency = 1, Position = UDim2.new(0, 12, 0, 11),
+        Size = UDim2.new(1, -124, 0, 17), ZIndex = z,
     })
-    create("TextLabel", infoPatch, {
-        Name = "DiscordInvite",
-        Text = "discord.gg/CP2RHTgbFT",
-        Font = Enum.Font.Gotham,
-        TextColor3 = Color3.fromRGB(212, 216, 213),
-        TextSize = 10,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        BackgroundTransparency = 1,
-        Position = UDim2.new(0, 12, 0, 29),
-        Size = UDim2.new(1, -118, 0, 14),
-        ZIndex = z,
+    newObject("TextLabel", cardPanel, {
+        Name = "DiscordInvite", Text = "discord.gg/CP2RHTgbFT",
+        Font = Enum.Font.Gotham, TextColor3 = Color3.fromRGB(210, 213, 213),
+        TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1,
+        Position = UDim2.new(0, 12, 0, 33), Size = UDim2.new(1, -125, 0, 15), ZIndex = z,
     })
-    create("TextLabel", infoPatch, {
-        Name = "DiscordDescription",
-        Text = "Suggestions, updates and bug reports",
-        Font = Enum.Font.Gotham,
-        TextColor3 = Color3.fromRGB(173, 176, 175),
-        TextSize = 9,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextTruncate = Enum.TextTruncate.AtEnd,
-        BackgroundTransparency = 1,
-        Position = UDim2.new(0, 12, 1, -18),
-        Size = UDim2.new(1, -24, 0, 12),
-        ZIndex = z,
+    newObject("TextLabel", cardPanel, {
+        Name = "CommunityDescription", Text = "Suggestions and bug reports",
+        Font = Enum.Font.Gotham, TextColor3 = Color3.fromRGB(185, 187, 187),
+        TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left,
+        TextTruncate = Enum.TextTruncate.AtEnd, BackgroundTransparency = 1,
+        Position = UDim2.new(0, 12, 0, 56), Size = UDim2.new(1, -24, 0, 14), ZIndex = z,
     })
-    clipboardButton = create("TextButton", infoPatch, {
-        Name = "PressToCopy",
-        Text = "Press to Copy",
-        Font = Enum.Font.Gotham,
-        TextColor3 = Color3.fromRGB(236, 237, 237),
-        TextSize = 9,
-        BackgroundColor3 = Color3.fromRGB(66, 68, 70),
-        BorderSizePixel = 0,
-        AutoButtonColor = true,
-        Position = UDim2.new(1, -105, 0, 21),
-        Size = UDim2.fromOffset(92, 23),
-        ZIndex = z + 1,
+    copyButton = newObject("TextButton", cardPanel, {
+        Name = "PressToCopy", Text = "Press to Copy", Font = Enum.Font.Gotham,
+        TextColor3 = Color3.fromRGB(238, 238, 238), TextSize = 9,
+        BackgroundColor3 = Color3.fromRGB(66, 68, 70), BorderSizePixel = 0,
+        AutoButtonColor = true, Position = UDim2.new(1, -109, 0, 28),
+        Size = UDim2.fromOffset(96, 24), ZIndex = z + 1,
     })
-    create("UICorner", clipboardButton, {CornerRadius = UDim.new(0, 5)})
-    fallbackInput = create("TextBox", infoPatch, {
-        Name = "ManualDiscordCopy",
-        Visible = false,
-        Text = INVITE,
-        ClearTextOnFocus = false,
-        Font = Enum.Font.Gotham,
-        TextSize = 9,
-        TextColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundColor3 = Color3.fromRGB(58, 61, 63),
-        BorderSizePixel = 0,
-        Position = UDim2.new(0, 7, 0, 15),
-        Size = UDim2.new(1, -14, 0, 20),
-        ZIndex = z + 3,
+    newObject("UICorner", copyButton, {CornerRadius = UDim.new(0, 5)})
+    copyBox = newObject("TextBox", cardPanel, {
+        Name = "ManualCopyFallback", Visible = false, Text = INVITE,
+        ClearTextOnFocus = false, Font = Enum.Font.Gotham, TextSize = 11,
+        TextColor3 = Color3.fromRGB(245, 245, 245), BackgroundColor3 = Color3.fromRGB(60, 62, 64),
+        BorderSizePixel = 0, Position = UDim2.new(0, 12, 0, 33),
+        Size = UDim2.new(1, -24, 0, 21), ZIndex = z + 3,
     })
-    clipboardButton.MouseButton1Click:Connect(function()
-        local copy = (type(setclipboard) == "function" and setclipboard)
+    copyButton.MouseButton1Click:Connect(function()
+        local fn = (type(setclipboard) == "function" and setclipboard)
             or (type(toclipboard) == "function" and toclipboard)
-        local ok = copy and pcall(copy, INVITE)
+        local ok = fn and pcall(fn, INVITE)
         if ok then
-            clipboardButton.Text = "Copied!"
+            copyButton.Text = "Copied!"
             task.delay(1, function()
-                if clipboardButton and clipboardButton.Parent then
-                    clipboardButton.Text = "Press to Copy"
-                end
+                if copyButton and copyButton.Parent then copyButton.Text = "Press to Copy" end
             end)
         else
-            fallbackInput.Visible = true
-            pcall(function() fallbackInput:CaptureFocus() end)
+            copyBox.Visible = true
+            pcall(function() copyBox:CaptureFocus() end)
         end
     end)
-    fallbackInput.FocusLost:Connect(function() fallbackInput.Visible = false end)
-    anchoredCard, anchoredInfo = card or infoLabel, infoLabel
-    print(PREFIX .. "Discord controls fitted inside the original Information card.")
+    copyBox.FocusLost:Connect(function() copyBox.Visible = false end)
+    currentInfo = info
+    print(PREFIX .. "Rebuilt Discord panel inside Information section (no extra Kero credit).")
 end
 
 local function update()
     if not active then return end
-    local screen, labels = findHub()
-    if not screen then
-        if os.clock() - lastStatus > 10 then
-            warn(PREFIX .. "WindUI not detected yet. This file starts the original TTD automatically if one-file version is used.")
-            lastStatus = os.clock()
+    local gui, labels = findWindow()
+    if not gui then
+        if os.clock() - lastNotice > 10 then
+            warn(PREFIX .. "Original WindUI not found yet")
+            lastNotice = os.clock()
         end
         return
     end
-    clearOldWidgets(screen)
-    if labels.author then
-        attachSubtitle(labels.author)
-    else
-        removeSubtitle()
-    end
-    if labels.info and labels.description then
-        local card = findCard(labels.info, labels.description, labels.support, screen)
-        attachInfo(card, labels.info, labels.description, labels.support)
-    else
-        removeInfo()
+    -- Remove legacy panels continuously. An older auto-execute version may be
+    -- reattaching old panels after its first cleanup.
+    scrubOld(gui)
+    if labels.author then attachBrand(labels.author) end
+    if labels.info and labels.desc then createCard(gui, labels.info, labels.desc, labels.support) end
+    if currentScreen ~= gui then
+        if cleanupConnection then cleanupConnection:Disconnect() end
+        currentScreen = gui
+        cleanupConnection = gui.DescendantAdded:Connect(function(obj)
+            if outdatedNames[obj.Name] then
+                task.defer(function()
+                    if obj and obj.Parent then pcall(function() obj:Destroy() end) end
+                end)
+            end
+        end)
     end
 end
 
--- No RenderStepped positioning is needed: parent-child attachments inherit all
--- drag, animation and UIScale transforms from the original WindUI components.
+-- Only geometry updates; no reparenting or screen-fixed dragging hacks.
 task.spawn(function()
     while active do
         local ok, err = pcall(update)
-        if not ok and os.clock() - lastStatus > 8 then
-            warn(PREFIX .. "UI attachment problem: " .. tostring(err))
-            lastStatus = os.clock()
+        if not ok and os.clock() - lastNotice > 6 then
+            warn(PREFIX .. "UI setup: " .. tostring(err))
+            lastNotice = os.clock()
         end
-        task.wait(1)
+        task.wait(0.35)
     end
 end)
-
-print(PREFIX .. "Started. Waiting for the original WindUI.")
+print(PREFIX .. "Loaded. Waiting for original WindUI.")
 
     end)
-    if not ok then warn("[Cactus TTD v8] Layer error: " .. tostring(err)) end
+    if not ok then warn("[Cactus TTD v9] Startup error: " .. tostring(err)) end
 end)
 
 -- ===== BEGIN ORIGINAL TTD RELEASE (unchanged) =====
