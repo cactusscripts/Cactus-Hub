@@ -6,7 +6,7 @@ if type(__cactusTeleport) ~= "function" and type(syn) == "table" then
 end
 if type(__cactusTeleport) == "function" then
     pcall(__cactusTeleport, [======[
--- Cactus Hub / Toilet Tower Defense: DIRECT UI branding trial
+-- Cactus Hub / Toilet Tower Defense: OVERLAY UI branding trial
 -- Does not edit Luraph bytecode, protected source, gameplay/import functionality,
 -- kick handling, or the original hub's hidden logic.
 -- OVERLAY: draw replacement labels in a separate ScreenGui above original text.
@@ -17,7 +17,7 @@ do
         local Players = game:GetService("Players")
         local CoreGui = game:GetService("CoreGui")
         local TextService = game:GetService("TextService")
-        local mode = "DIRECT"
+        local mode = "OVERLAY"
         local invite = "https://discord.gg/CP2RHTgbFT"
         local player = Players.LocalPlayer
         if not player then return end
@@ -28,7 +28,7 @@ do
         end
         local env = safe(function() return type(getgenv) == "function" and getgenv() or _G end)
         if type(env) ~= "table" then env = _G end
-        local guard = "__CactusHub_TTD_BrandDual_DIRECT_20261201_v1"
+        local guard = "__CactusHub_TTD_BrandDual_OVERLAY_20261201_v1"
         local session = tostring(game.PlaceId) .. ":" .. tostring(game.JobId)
         if env[guard] == session then return end
         env[guard] = session
@@ -147,7 +147,7 @@ do
             if coverGui and coverGui.Parent then return end
             if not originalGui or not originalGui.Parent then return end
             coverGui = Instance.new("ScreenGui")
-            coverGui.Name = "CactusHub_TTD_DIRECT_Presentation"
+            coverGui.Name = "CactusHub_TTD_OVERLAY_Presentation"
             coverGui.ResetOnSpawn = false
             coverGui.IgnoreGuiInset = originalGui.IgnoreGuiInset
             coverGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
@@ -340,7 +340,7 @@ end
 ]======])
 end
 
--- Cactus Hub / Toilet Tower Defense: DIRECT UI branding trial
+-- Cactus Hub / Toilet Tower Defense: OVERLAY UI branding trial
 -- Does not edit Luraph bytecode, protected source, gameplay/import functionality,
 -- kick handling, or the original hub's hidden logic.
 -- OVERLAY: draw replacement labels in a separate ScreenGui above original text.
@@ -351,7 +351,7 @@ do
         local Players = game:GetService("Players")
         local CoreGui = game:GetService("CoreGui")
         local TextService = game:GetService("TextService")
-        local mode = "DIRECT"
+        local mode = "OVERLAY"
         local invite = "https://discord.gg/CP2RHTgbFT"
         local player = Players.LocalPlayer
         if not player then return end
@@ -362,7 +362,7 @@ do
         end
         local env = safe(function() return type(getgenv) == "function" and getgenv() or _G end)
         if type(env) ~= "table" then env = _G end
-        local guard = "__CactusHub_TTD_BrandDual_DIRECT_20261201_v1"
+        local guard = "__CactusHub_TTD_BrandDual_OVERLAY_20261201_v1"
         local session = tostring(game.PlaceId) .. ":" .. tostring(game.JobId)
         if env[guard] == session then return end
         env[guard] = session
@@ -481,7 +481,7 @@ do
             if coverGui and coverGui.Parent then return end
             if not originalGui or not originalGui.Parent then return end
             coverGui = Instance.new("ScreenGui")
-            coverGui.Name = "CactusHub_TTD_DIRECT_Presentation"
+            coverGui.Name = "CactusHub_TTD_OVERLAY_Presentation"
             coverGui.ResetOnSpawn = false
             coverGui.IgnoreGuiInset = originalGui.IgnoreGuiInset
             coverGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
