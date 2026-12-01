@@ -1,100 +1,364 @@
--- Cactus Hub TTD | READ-ONLY diagnostic
--- This does not change Text, UI properties, original source, or kick handling.
--- Use with the existing hub already open. Results print locally to the client console.
--- No network requests, file writes, clipboard access, metatable hooks, or UI creation.
+-- Cactus Hub | TTD | Window-integrated cosmetic add-on
+-- MODE: Subtle Dark
+-- Run ONLY after the unmodified TTD hub window has loaded.
+-- This file does not load or patch the protected TTD source, change its labels,
+-- replace original controls, or interfere with its integrity checks.
+-- The original Kero author attribution remains visible.
+-- A separate Cactus Hub identity and Discord control are added to WindUI itself.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
-local player = Players.LocalPlayer
-local prefix = "[TTD read-only diagnostic] "
+local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then return end
 
-local function safe(callback)
-    local ok, value = pcall(callback)
-    if ok then return value end
+local INVITE = "https://discord.gg/CP2RHTgbFT"
+local MODE = "Subtle Dark"
+local GREEN = MODE == "Forest Green"
+local ROOT_NAME = "CactusHub_TTD_IntegratedAddon"
+local LOG = "[Cactus Hub " .. MODE .. "] "
+local C = GREEN and {
+    panel = Color3.fromRGB(15, 29, 23),
+    chip = Color3.fromRGB(17, 46, 30),
+    border = Color3.fromRGB(55, 174, 99),
+    text = Color3.fromRGB(240, 251, 241),
+    secondary = Color3.fromRGB(183, 216, 192),
+    primary = Color3.fromRGB(113, 239, 143),
+    button = Color3.fromRGB(31, 99, 56),
+    accent = Color3.fromRGB(52, 195, 95),
+} or {
+    panel = Color3.fromRGB(30, 31, 33),
+    chip = Color3.fromRGB(41, 43, 45),
+    border = Color3.fromRGB(89, 94, 96),
+    text = Color3.fromRGB(243, 243, 244),
+    secondary = Color3.fromRGB(190, 194, 196),
+    primary = Color3.fromRGB(195, 234, 204),
+    button = Color3.fromRGB(57, 65, 58),
+    accent = Color3.fromRGB(122, 187, 136),
+}
+
+local function safe(cb)
+    local ok, result = pcall(cb)
+    if ok then return result end
     return nil
 end
 
-local roots, seen = {}, {}
-local function addRoot(name, root)
-    if typeof(root) == "Instance" and not seen[root] then
-        seen[root] = true
-        table.insert(roots, {name = name, root = root})
+-- Remove only our own earlier add-on, not the original TTD interface.
+local env = type(getgenv) == "function" and getgenv() or _G
+if type(env.__CactusTTDAddonStop) == "function" then
+    safe(env.__CactusTTDAddonStop)
+end
+
+local refs = { main = nil, gui = nil, title = nil, info = nil, export = nil, card = nil, chip = nil, root = nil }
+local running = true
+local stepConn = nil
+local lastSearch = 0
+local lastStatus = 0
+
+local function make(class, parent, props)
+    local obj = Instance.new(class)
+    for name, value in pairs(props or {}) do obj[name] = value end
+    obj.Parent = parent
+    return obj
+end
+local function rounded(target, amount)
+    return make("UICorner", target, { CornerRadius = UDim.new(0, amount) })
+end
+local function outlined(target, color, transparency, thickness)
+    return make("UIStroke", target, {
+        Color = color, Transparency = transparency or 0.3,
+        Thickness = thickness or 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+    })
+end
+local function textOf(o)
+    if o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox") then
+        return tostring(o.Text):gsub("<[^>]*>", ""):gsub("^%s+", ""):gsub("%s+$", ""):lower()
     end
+    return ""
 end
-
-if player then
-    addRoot("PlayerGui", safe(function()
-        return player:FindFirstChildOfClass("PlayerGui")
-    end))
+local function isShown(obj)
+    if not (obj and obj.Parent and obj:IsA("GuiObject")) then return false end
+    local p = obj
+    while p do
+        if p:IsA("GuiObject") and not p.Visible then return false end
+        if p:IsA("ScreenGui") and not p.Enabled then return false end
+        p = p.Parent
+    end
+    return obj.AbsoluteSize.X > 1 and obj.AbsoluteSize.Y > 1
 end
-addRoot("CoreGui", CoreGui)
-
--- An optional GUI container may exist in some execution environments.
--- We only READ its hierarchy; we do not add or modify any objects.
-if type(gethui) == "function" then
-    addRoot("gethui()", safe(function() return gethui() end))
+local function findMain(title)
+    -- Choose the nearest panel large enough to contain all six original tabs.
+    local ancestor = title.Parent
+    while ancestor and not ancestor:IsA("ScreenGui") do
+        if ancestor:IsA("GuiObject") then
+            local s = ancestor.AbsoluteSize
+            if s.X >= 385 and s.Y >= 315 and s.X <= 1700 and s.Y <= 1400 then
+                return ancestor
+            end
+        end
+        ancestor = ancestor.Parent
+    end
+    return nil
 end
-
-local function clean(text)
-    if type(text) ~= "string" then return "" end
-    text = text:gsub("<[^>]*>", ""):gsub("%s+", " ")
-    if #text > 130 then text = text:sub(1, 127) .. "..." end
-    return text
-end
-
-local function relevant(text)
-    local lower = text:lower()
-    return lower:find("toilet tower defense hub", 1, true)
-        or lower:find("kero", 1, true)
-        or lower:find("cactus", 1, true)
-        or lower:find("export debug", 1, true)
-        or lower:find("press to copy", 1, true)
-        or lower:find("discord", 1, true)
-end
-
-local function dimensions(instance)
-    local p = safe(function() return instance.AbsolutePosition end)
-    local s = safe(function() return instance.AbsoluteSize end)
-    if not p or not s then return "position unavailable" end
-    return string.format("pos=(%d,%d) size=(%d,%d)", p.X, p.Y, s.X, s.Y)
-end
-
-local found = 0
-local total = 0
-local inaccessible = 0
-print(prefix .. "Starting passive UI inspection. No object will be modified.")
-for _, item in ipairs(roots) do
-    local all = safe(function() return item.root:GetDescendants() end)
-    if not all then
-        inaccessible = inaccessible + 1
-        warn(prefix .. item.name .. ": unavailable to inspect")
-    else
-        print(prefix .. item.name .. ": checked " .. tostring(#all) .. " descendants")
-        for _, obj in ipairs(all) do
-            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
-                total = total + 1
-                local text = safe(function() return obj.Text end) or ""
-                if relevant(text) then
-                    found = found + 1
-                    if found <= 30 then
-                        local screen = safe(function()
-                            return obj:FindFirstAncestorWhichIsA("ScreenGui")
-                        end)
-                        local screenName = screen and screen.Name or "unknown"
-                        print(string.format(
-                            "%s[%d] %s | text=%q | screen=%s | %s",
-                            prefix, found, obj.ClassName, clean(text), screenName, dimensions(obj)
-                        ))
+local function findHub()
+    local places = {LocalPlayer:FindFirstChildOfClass("PlayerGui"), CoreGui}
+    local optional = safe(function() if type(gethui) == "function" then return gethui() end end)
+    if optional then table.insert(places, optional) end
+    local seen = {}
+    for _, base in ipairs(places) do
+        if base and not seen[base] then
+            seen[base] = true
+            -- The user's console confirmed the original screen is named WindUI.
+            local screens = {}
+            if base:IsA("ScreenGui") and base.Name == "WindUI" then table.insert(screens, base) end
+            local matches = safe(function() return base:GetDescendants() end) or {}
+            for _, obj in ipairs(matches) do
+                if obj:IsA("ScreenGui") and obj.Name == "WindUI" then
+                    table.insert(screens, obj)
+                end
+            end
+            for _, screen in ipairs(screens) do
+                local descendants = safe(function() return screen:GetDescendants() end) or {}
+                local title = nil
+                for _, obj in ipairs(descendants) do
+                    if obj:IsA("TextLabel") and textOf(obj) == "toilet tower defense hub" and isShown(obj) then
+                        title = obj
+                        break
+                    end
+                end
+                if title then
+                    local main = findMain(title)
+                    if main then
+                        local info, export = nil, nil
+                        for _, obj in ipairs(safe(function() return main:GetDescendants() end) or {}) do
+                            if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+                                local t = textOf(obj)
+                                if t == "everything are made by kero" then info = obj end
+                                if t == "export debug" then export = obj end
+                            end
+                        end
+                        return main, screen, title, info, export
                     end
                 end
             end
         end
     end
+    return nil
 end
-print(string.format(
-    "%sComplete. Text objects examined=%d; matching labels=%d; unreadable roots=%d.",
-    prefix, total, found, inaccessible
-))
-if found == 0 then
-    warn(prefix .. "No matching labels accessible. This does NOT prove the hub is absent.")
+
+local function dispose()
+    running = false
+    if stepConn then stepConn:Disconnect(); stepConn = nil end
+    if refs.root then safe(function() refs.root:Destroy() end) end
+    refs.root = nil
+    if env.__CactusTTDAddonStop == dispose then env.__CactusTTDAddonStop = nil end
 end
+env.__CactusTTDAddonStop = dispose
+
+local function createAttachedUI(main, screen, title, info, export)
+    refs.main, refs.gui, refs.title, refs.info, refs.export = main, screen, title, info, export
+    local old = main:FindFirstChild(ROOT_NAME)
+    if old then old:Destroy() end
+    -- The transparent container is a CHILD of the moving hub's main Frame.
+    -- Unlike old screen-coordinate overlays, it inherits drag and UIScale automatically.
+    local root = make("Frame", main, {
+        Name = ROOT_NAME, BackgroundTransparency = 1, BorderSizePixel = 0,
+        Size = UDim2.new(1, 0, 1, 0), Position = UDim2.fromScale(0, 0),
+        ZIndex = 150, Active = false, ClipsDescendants = false,
+    })
+    refs.root = root
+
+    -- This is an ADDITIONAL label, positioned beside—not over—Kero credit.
+    -- The original title, author's line and minimised title remain unmodified.
+    local chip = make("Frame", root, {
+        Name = "CactusHubHeaderBadge", BackgroundColor3 = C.chip, BorderSizePixel = 0,
+        Size = UDim2.fromOffset(GREEN and 126 or 116, 22), ZIndex = 160,
+        Active = false, Visible = false,
+    })
+    rounded(chip, 6); outlined(chip, C.border, 0.17, 1)
+    make("TextLabel", chip, {
+        Name = "CactusHubText", Text = GREEN and "🌵 Cactus Hub" or "Cactus Hub",
+        TextColor3 = C.text, BackgroundTransparency = 1,
+        TextSize = 11, Font = Enum.Font.GothamSemibold,
+        Size = UDim2.fromScale(1, 1), ZIndex = 161,
+    })
+    refs.chip = chip
+
+    -- Original Info tab has no Discord invite button, only a suggestion sentence.
+    -- Add our own community card BELOW Export Debug, keeping every existing button.
+    local card = make("Frame", root, {
+        Name = "CactusHubCommunity", Visible = false, Active = false,
+        BackgroundColor3 = C.panel, BorderSizePixel = 0,
+        Size = UDim2.fromOffset(390, 104), ZIndex = 170,
+    })
+    rounded(card, 8); outlined(card, C.border, GREEN and 0.12 or 0.56, 1)
+    refs.card = card
+    make("TextLabel", card, {
+        Name = "CommunityTitle", BackgroundTransparency = 1,
+        Text = GREEN and "🌵 Cactus Hub • Community" or "Cactus Hub • Community",
+        Font = Enum.Font.GothamBold, TextSize = 13,
+        TextColor3 = C.text, TextXAlignment = Enum.TextXAlignment.Left,
+        Position = UDim2.fromOffset(12, 6), Size = UDim2.new(1, -24, 0, 20),
+        ZIndex = 171,
+    })
+    make("TextLabel", card, {
+        Name = "CommunityDescription", BackgroundTransparency = 1,
+        Text = "Discord: discord.gg/CP2RHTgbFT",
+        Font = Enum.Font.Gotham, TextSize = 11,
+        TextColor3 = C.primary, TextXAlignment = Enum.TextXAlignment.Left,
+        Position = UDim2.fromOffset(12, 28), Size = UDim2.new(1, -26, 0, 20),
+        TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 171,
+    })
+    local btn = make("TextButton", card, {
+        Name = "PressToCopy", Text = "Press to Copy",
+        BackgroundColor3 = C.button, BorderSizePixel = 0,
+        TextColor3 = C.text, Font = Enum.Font.GothamMedium, TextSize = 11,
+        AutoButtonColor = true,
+        Position = UDim2.fromOffset(12, 53), Size = UDim2.fromOffset(142, 26),
+        ZIndex = 172,
+    })
+    rounded(btn, 5)
+    local fallback = make("TextBox", card, {
+        Name = "InviteSelect", Text = INVITE, ClearTextOnFocus = false,
+        BackgroundColor3 = C.chip, BorderSizePixel = 0,
+        TextColor3 = C.text, Font = Enum.Font.Gotham, TextSize = 11,
+        Position = UDim2.fromOffset(12, 52),
+        Size = UDim2.new(1, -24, 0, 27), ZIndex = 175,
+        Visible = false,
+    })
+    rounded(fallback, 4)
+    btn.MouseButton1Click:Connect(function()
+        local clip = type(setclipboard) == "function" and setclipboard
+            or type(toclipboard) == "function" and toclipboard or nil
+        if clip and pcall(clip, INVITE) then
+            btn.Text = "Copied!"
+            task.delay(1.5, function() if btn.Parent then btn.Text = "Press to Copy" end end)
+        else
+            fallback.Visible = true
+            fallback:CaptureFocus()
+            safe(function() fallback.SelectionStart = 1; fallback.CursorPosition = #INVITE + 1 end)
+        end
+    end)
+    fallback.FocusLost:Connect(function() fallback.Visible = false end)
+    make("TextLabel", card, {
+        Name = "CreatorCredit", Text = "Original TTD hub UI: Kero",
+        TextColor3 = C.secondary, Font = Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left, TextSize = 10,
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(165, 56), Size = UDim2.new(1, -173, 0, 21),
+        TextTruncate = Enum.TextTruncate.AtEnd, ZIndex = 171,
+    })
+    if GREEN then
+        -- Green accent styling using ADDITIONAL elements only.
+        -- Does not edit any original WindUI BackgroundColor3/Text properties.
+        local borderLayer = make("Frame", root, {
+            Name = "ForestOutline", BackgroundTransparency = 1,
+            BorderSizePixel = 0, Size = UDim2.fromScale(1, 1),
+            ZIndex = 151, Active = false,
+        })
+        rounded(borderLayer, 10)
+        outlined(borderLayer, C.accent, 0.34, 2)
+        local line = make("Frame", root, {
+            Name = "ForestHeaderLine", BackgroundColor3 = C.accent,
+            BackgroundTransparency = 0.32, BorderSizePixel = 0,
+            Position = UDim2.new(0, 18, 0, 42),
+            Size = UDim2.new(1, -36, 0, 2), ZIndex = 151, Active = false,
+        })
+        rounded(line, 1)
+    end
+    print(LOG .. "Attached to the original WindUI window; originals unchanged.")
+end
+
+-- Pixel measurements from the actual moving window are converted back into
+-- its local UDim offsets; this also handles an inherited UIScale on mobile.
+local function localScale(main)
+    local parent = main.Parent
+    local psz = parent and parent:IsA("GuiObject") and parent.AbsoluteSize or Vector2.new(1600,900)
+    local expectedX = main.Size.X.Scale * psz.X + main.Size.X.Offset
+    if expectedX < 1 then return 1 end
+    return math.clamp(main.AbsoluteSize.X / expectedX, 0.35, 3)
+end
+local function align()
+    local main, title, chip, card = refs.main, refs.title, refs.chip, refs.card
+    if not (main and main.Parent and isShown(main) and title and isShown(title)) then
+        if chip then chip.Visible = false end
+        if card then card.Visible = false end
+        return
+    end
+    local f = localScale(main)
+    local mainPos = main.AbsolutePosition
+    local titlePos = title.AbsolutePosition
+    local titleSize = title.AbsoluteSize
+    local labelWidth = GREEN and 126 or 116
+    local px = (titlePos.X + titleSize.X + 14*f - mainPos.X) / f
+    local py = (titlePos.Y - mainPos.Y - 2*f) / f
+    -- If no room alongside the main title, use the right side of the header.
+    if px + labelWidth > main.AbsoluteSize.X / f - 12 then
+        px = math.max(0, main.AbsoluteSize.X / f - labelWidth - 16)
+    end
+    chip.Position = UDim2.fromOffset(math.floor(px), math.floor(py))
+    chip.Visible = true
+
+    -- Show our card only when the original Info section is actually visible.
+    local info, export = refs.info, refs.export
+    local okInfo = info and isShown(info) and export and isShown(export)
+    if not okInfo then
+        card.Visible = false
+        return
+    end
+    -- Anchor to the bottom of the Export Debug button area, leaving it clickable.
+    local p = export.AbsolutePosition
+    local s = export.AbsoluteSize
+    local x = (p.X - mainPos.X - 10*f) / f
+    local y = (p.Y + s.Y - mainPos.Y + 38*f) / f
+    local availableW = main.AbsoluteSize.X / f - x - 18
+    if availableW < 270 then
+        card.Visible = false
+        return
+    end
+    local width = math.min(412, availableW)
+    local height = 91
+    if y + height > main.AbsoluteSize.Y/f - 11 then
+        card.Visible = false
+        return
+    end
+    card.Position = UDim2.fromOffset(math.max(0, math.floor(x)), math.floor(y))
+    card.Size = UDim2.fromOffset(math.floor(width), height)
+    card.Visible = true
+end
+
+local function scan()
+    if refs.main and refs.main.Parent and refs.root and refs.root.Parent then
+        -- An Info tab can be created lazily. Rescan only this window for labels.
+        if not (refs.info and refs.info.Parent and refs.export and refs.export.Parent) then
+            for _, obj in ipairs(safe(function() return refs.main:GetDescendants() end) or {}) do
+                if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+                    local t = textOf(obj)
+                    if t == "everything are made by kero" then refs.info = obj end
+                    if t == "export debug" then refs.export = obj end
+                end
+            end
+        end
+        return
+    end
+    local main, screen, title, info, export = findHub()
+    if main then
+        local ok = safe(function() createAttachedUI(main,screen,title,info,export); return true end)
+        if not ok then warn(LOG .. "Found WindUI but could not attach add-on.") end
+    elseif os.clock() - lastStatus > 8 then
+        lastStatus = os.clock()
+        warn(LOG .. "Waiting for original TTD WindUI. Run the untouched TTD script first.")
+    end
+end
+
+scan()
+local acc = 0
+stepConn = RunService.Heartbeat:Connect(function(dt)
+    if not running then return end
+    acc = acc + dt
+    if acc < 0.17 then return end
+    acc = 0
+    scan()
+    safe(align)
+end)
+print(LOG .. "Started. Original TTD code and all six tabs remain as-is.")
