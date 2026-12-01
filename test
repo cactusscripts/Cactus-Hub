@@ -1,319 +1,100 @@
--- Cactus Hub | TTD | Window-anchored cosmetic overlay v4
--- Visual changes only. Run after the existing TTD hub has opened.
--- The original script, callbacks, and tabs are not copied, replaced, or patched.
--- Unlike a screenshot-positioned overlay, this draws only when real hub UI
--- text/frames are found and follows their AbsolutePosition every render frame.
--- If the protected hub UI cannot be read, this file deliberately shows no
--- misplaced overlay; check the console for the [Cactus Anchor] diagnostic.
+-- Cactus Hub TTD | READ-ONLY diagnostic
+-- This does not change Text, UI properties, original source, or kick handling.
+-- Use with the existing hub already open. Results print locally to the client console.
+-- No network requests, file writes, clipboard access, metatable hooks, or UI creation.
 
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local player = Players.LocalPlayer
-if not player then return end
+local prefix = "[TTD read-only diagnostic] "
 
-local INVITE = "https://discord.gg/CP2RHTgbFT"
-local GUI_NAME = "CactusHub_TTD_WindowAnchored_v4"
-local pg = player:WaitForChild("PlayerGui")
-
-local function safely(fn)
-    local ok, result = pcall(fn)
-    if ok then return result end
+local function safe(callback)
+    local ok, value = pcall(callback)
+    if ok then return value end
     return nil
 end
 
-local roots = {}
-local function rootAdd(obj)
-    if typeof(obj) ~= "Instance" then return end
-    for _, item in ipairs(roots) do if item == obj then return end end
-    table.insert(roots, obj)
-end
-rootAdd(safely(function() if type(gethui) == "function" then return gethui() end end))
-rootAdd(CoreGui)
-rootAdd(pg)
-
-for _, root in ipairs(roots) do
-    local previous = safely(function() return root:FindFirstChild(GUI_NAME) end)
-    if previous then safely(function() previous:Destroy() end) end
+local roots, seen = {}, {}
+local function addRoot(name, root)
+    if typeof(root) == "Instance" and not seen[root] then
+        seen[root] = true
+        table.insert(roots, {name = name, root = root})
+    end
 end
 
-local overlay = Instance.new("ScreenGui")
-overlay.Name = GUI_NAME
-overlay.ResetOnSpawn = false
-overlay.IgnoreGuiInset = true
-overlay.ZIndexBehavior = Enum.ZIndexBehavior.Global
-overlay.DisplayOrder = 9999
-overlay.Parent = pg
-
-local function make(class, parent, props)
-    local o = Instance.new(class)
-    for k,v in pairs(props or {}) do o[k] = v end
-    o.Parent = parent
-    return o
+if player then
+    addRoot("PlayerGui", safe(function()
+        return player:FindFirstChildOfClass("PlayerGui")
+    end))
 end
-local function round(obj, px)
-    make("UICorner", obj, {CornerRadius=UDim.new(0,px)})
+addRoot("CoreGui", CoreGui)
+
+-- An optional GUI container may exist in some execution environments.
+-- We only READ its hierarchy; we do not add or modify any objects.
+if type(gethui) == "function" then
+    addRoot("gethui()", safe(function() return gethui() end))
 end
 
-local colors = {
-    background = Color3.fromRGB(29, 30, 32),
-    text = Color3.fromRGB(239, 240, 242),
-    muted = Color3.fromRGB(181, 184, 187),
-    border = Color3.fromRGB(72, 75, 77),
-    green = Color3.fromRGB(104, 188, 126),
-    button = Color3.fromRGB(49, 59, 52),
-}
+local function clean(text)
+    if type(text) ~= "string" then return "" end
+    text = text:gsub("<[^>]*>", ""):gsub("%s+", " ")
+    if #text > 130 then text = text:sub(1, 127) .. "..." end
+    return text
+end
 
--- The small author line directly under "Toilet Tower Defense Hub".
-local authorCover = make("Frame", overlay, {
-    Name="AuthorLineCover", Visible=false, BorderSizePixel=0,
-    BackgroundColor3=colors.background, BackgroundTransparency=0.03,
-    Size=UDim2.fromOffset(130, 17), ZIndex=200,
-})
-round(authorCover,2)
-local authorText = make("TextLabel",authorCover,{
-    BackgroundTransparency=1, Text="Cactus Hub", TextColor3=colors.text,
-    Font=Enum.Font.Gotham, TextSize=11,
-    TextXAlignment=Enum.TextXAlignment.Left,
-    Size=UDim2.new(1,-8,1,0), Position=UDim2.fromOffset(3,0),
-    TextTruncate=Enum.TextTruncate.AtEnd, ZIndex=201,
-})
+local function relevant(text)
+    local lower = text:lower()
+    return lower:find("toilet tower defense hub", 1, true)
+        or lower:find("kero", 1, true)
+        or lower:find("cactus", 1, true)
+        or lower:find("export debug", 1, true)
+        or lower:find("press to copy", 1, true)
+        or lower:find("discord", 1, true)
+end
 
--- This card stays inside the original Info card, not on a separate launcher.
-local infoCover = make("Frame",overlay,{
-    Name="InfoCardCover",Visible=false,BorderSizePixel=0,
-    BackgroundColor3=colors.background,BackgroundTransparency=0.05,
-    Size=UDim2.fromOffset(415,84),ZIndex=200,
-})
-round(infoCover,8)
-make("UIStroke",infoCover,{Color=colors.border,Thickness=1,Transparency=0.78})
-local cardTitle = make("TextLabel",infoCover,{
-    BackgroundTransparency=1,Text="Cactus Hub",TextColor3=colors.text,
-    TextSize=13,Font=Enum.Font.GothamBold,TextXAlignment=Enum.TextXAlignment.Left,
-    Size=UDim2.new(1,-25,0,20),Position=UDim2.fromOffset(14,9),ZIndex=201,
-})
-local cardSub = make("TextLabel",infoCover,{
-    BackgroundTransparency=1,
-    Text="Join our Discord for suggestions and bug reports",
-    TextColor3=colors.muted,TextSize=12,Font=Enum.Font.Gotham,
-    TextXAlignment=Enum.TextXAlignment.Left,TextYAlignment=Enum.TextYAlignment.Top,
-    TextWrapped=true,Size=UDim2.new(1,-145,0,33),
-    Position=UDim2.fromOffset(14,33),ZIndex=201,
-})
-local inviteText = make("TextLabel",infoCover,{
-    BackgroundTransparency=1,Text="discord.gg/CP2RHTgbFT",
-    TextColor3=colors.green,TextSize=10,Font=Enum.Font.Gotham,
-    TextXAlignment=Enum.TextXAlignment.Left,
-    Position=UDim2.fromOffset(14,65),Size=UDim2.new(1,-145,0,15),ZIndex=201,
-})
-local copy = make("TextButton",infoCover,{
-    Name="PressToCopy",Text="Press to Copy",TextColor3=colors.text,
-    BackgroundColor3=colors.button,BorderSizePixel=0,TextSize=11,
-    Font=Enum.Font.GothamMedium,AutoButtonColor=true,
-    Size=UDim2.fromOffset(114,30),Position=UDim2.new(1,-129,0,28),ZIndex=202,
-})
-round(copy,6)
-local copyFallback = make("TextBox", infoCover, {
-    Name="SelectableInvite", Visible=false, ClearTextOnFocus=false,
-    BackgroundColor3=Color3.fromRGB(24,27,26),BorderSizePixel=0,
-    Text=INVITE,TextColor3=colors.text,TextSize=12,Font=Enum.Font.Gotham,
-    TextXAlignment=Enum.TextXAlignment.Left,
-    Size=UDim2.new(1,-26,0,31),Position=UDim2.fromOffset(13,46),ZIndex=205,
-})
-round(copyFallback,5)
-copy.MouseButton1Click:Connect(function()
-    local clipboard = nil
-    if type(setclipboard)=="function" then clipboard=setclipboard
-    elseif type(toclipboard)=="function" then clipboard=toclipboard end
-    if clipboard and pcall(clipboard,INVITE) then
-        copy.Text="Copied!"
-        task.delay(1.2,function() if copy.Parent then copy.Text="Press to Copy" end end)
+local function dimensions(instance)
+    local p = safe(function() return instance.AbsolutePosition end)
+    local s = safe(function() return instance.AbsoluteSize end)
+    if not p or not s then return "position unavailable" end
+    return string.format("pos=(%d,%d) size=(%d,%d)", p.X, p.Y, s.X, s.Y)
+end
+
+local found = 0
+local total = 0
+local inaccessible = 0
+print(prefix .. "Starting passive UI inspection. No object will be modified.")
+for _, item in ipairs(roots) do
+    local all = safe(function() return item.root:GetDescendants() end)
+    if not all then
+        inaccessible = inaccessible + 1
+        warn(prefix .. item.name .. ": unavailable to inspect")
     else
-        copyFallback.Visible=true
-        copyFallback:CaptureFocus()
-        copyFallback.CursorPosition=#INVITE+1
-    end
-end)
-copyFallback.FocusLost:Connect(function() copyFallback.Visible=false end)
-
--- Noninvasive reader: never updates the original window or its labels.
-local current = {title=nil,author=nil,infoHeading=nil,infoBrand=nil,window=nil,screenGui=nil}
-local function isTextObject(o)
-    return o:IsA("TextLabel") or o:IsA("TextButton") or o:IsA("TextBox")
-end
-local function visible(o)
-    if not (o and o.Parent and o:IsA("GuiObject")) then return false end
-    return safely(function()
-        if o.AbsoluteSize.X < 2 or o.AbsoluteSize.Y < 2 then return false end
-        local p = o
-        while p do
-            if p:IsA("GuiObject") and not p.Visible then return false end
-            if p:IsA("ScreenGui") and not p.Enabled then return false end
-            p=p.Parent
-        end
-        return true
-    end) == true
-end
-local function norm(s)
-    if type(s)~="string" then return "" end
-    return s:gsub("<[^>]+>",""):lower():gsub("^%s+",""):gsub("%s+$","")
-end
-local function textOf(o)
-    return safely(function() return isTextObject(o) and norm(o.Text) or "" end) or ""
-end
-local function inside(o,box)
-    if not (o and box) then return false end
-    local p=o.AbsolutePosition
-    local b=box.AbsolutePosition
-    local s=box.AbsoluteSize
-    return p.X>=b.X-4 and p.Y>=b.Y-4 and p.X<=b.X+s.X+4 and p.Y<=b.Y+s.Y+4
-end
-local function findWindow(title)
-    local p=title and title.Parent
-    local best=nil
-    while p and not p:IsA("ScreenGui") do
-        if p:IsA("GuiObject") then
-            local sz=p.AbsoluteSize
-            if sz.X>=450 and sz.Y>=330 then
-                if not best or (sz.X*sz.Y < best.AbsoluteSize.X*best.AbsoluteSize.Y) then best=p end
-            end
-        end
-        p=p.Parent
-    end
-    return best
-end
-
-local lastNotice = 0
-local function scan()
-    local titles={}
-    for _,root in ipairs(roots) do
-        local all=safely(function()return root:GetDescendants()end) or {}
-        for _,o in ipairs(all) do
-            if isTextObject(o) and not o:IsDescendantOf(overlay) and visible(o) then
-                if textOf(o)=="toilet tower defense hub" then
-                    table.insert(titles,o)
+        print(prefix .. item.name .. ": checked " .. tostring(#all) .. " descendants")
+        for _, obj in ipairs(all) do
+            if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                total = total + 1
+                local text = safe(function() return obj.Text end) or ""
+                if relevant(text) then
+                    found = found + 1
+                    if found <= 30 then
+                        local screen = safe(function()
+                            return obj:FindFirstAncestorWhichIsA("ScreenGui")
+                        end)
+                        local screenName = screen and screen.Name or "unknown"
+                        print(string.format(
+                            "%s[%d] %s | text=%q | screen=%s | %s",
+                            prefix, found, obj.ClassName, clean(text), screenName, dimensions(obj)
+                        ))
+                    end
                 end
             end
         end
     end
-    local pickedTitle,win
-    for _,o in ipairs(titles) do
-        local candidate=findWindow(o)
-        if candidate and (not win or candidate.AbsoluteSize.X* candidate.AbsoluteSize.Y < win.AbsoluteSize.X*win.AbsoluteSize.Y) then
-            pickedTitle,win=o,candidate
-        end
-    end
-    -- Never guess a fixed screen position when the target window isn't found.
-    if not pickedTitle then
-        current={title=nil,author=nil,infoHeading=nil,infoBrand=nil,window=nil,screenGui=nil}
-        if os.clock()-lastNotice>10 then
-            lastNotice=os.clock()
-            warn("[Cactus Anchor] Original 'Toilet Tower Defense Hub' GUI not accessible; no misplaced overlay was drawn.")
-        end
-        return
-    end
-
-    local screenGui=pickedTitle:FindFirstAncestorWhichIsA("ScreenGui")
-    if screenGui and overlay.Parent ~= screenGui.Parent then
-        safely(function()overlay.Parent=screenGui.Parent end)
-    end
-    if screenGui then
-        safely(function() overlay.DisplayOrder=screenGui.DisplayOrder+10 end)
-    end
-    local matches={title=pickedTitle,window=win,screenGui=screenGui,
-        author=nil,infoHeading=nil,infoBrand=nil}
-    for _,o in ipairs(safely(function()return win:GetDescendants()end) or {}) do
-        if isTextObject(o) and visible(o) and inside(o,win) then
-            local t=textOf(o)
-            if t=="kero" and o.AbsolutePosition.Y < pickedTitle.AbsolutePosition.Y+65 then
-                matches.author=o
-            elseif t=="information" then
-                matches.infoHeading=o
-            elseif t:find("everything are made by kero",1,true)
-                or t:find("everything made by kero",1,true) then
-                matches.infoBrand=o
-            end
-        end
-    end
-    current=matches
 end
-
-local function moveCover(o,p,w,h,scale)
-    o.Position=UDim2.fromOffset(math.floor(p.X+0.5),math.floor(p.Y+0.5))
-    o.Size=UDim2.fromOffset(math.floor(w+0.5),math.floor(h+0.5))
+print(string.format(
+    "%sComplete. Text objects examined=%d; matching labels=%d; unreadable roots=%d.",
+    prefix, total, found, inaccessible
+))
+if found == 0 then
+    warn(prefix .. "No matching labels accessible. This does NOT prove the hub is absent.")
 end
-local function layout()
-    local title=current.title
-    local win=current.window
-    if not (visible(title) and visible(win)) then
-        authorCover.Visible=false
-        infoCover.Visible=false
-        return
-    end
-    local scale=math.clamp(math.min(win.AbsoluteSize.X/710,win.AbsoluteSize.Y/570),0.65,1.30)
-    local author=current.author
-    local authorX,authorY
-    if visible(author) then
-        authorX,authorY=author.AbsolutePosition.X-1,author.AbsolutePosition.Y-1
-    else
-        local t=title.AbsolutePosition
-        authorX,authorY=t.X,t.Y+17*scale
-    end
-    moveCover(authorCover,Vector2.new(authorX,authorY),130*scale,17*scale,scale)
-    authorText.TextSize=math.max(10,math.floor(11*scale+0.5))
-    authorCover.Visible=true
-
-    local brand=current.infoBrand
-    local heading=current.infoHeading
-    local cardX,cardY
-    if visible(brand) then
-        local p=brand.AbsolutePosition
-        cardX,cardY=p.X-15*scale,p.Y-12*scale
-    elseif visible(heading) then
-        local p=heading.AbsolutePosition
-        cardX,cardY=p.X-1*scale,p.Y+44*scale
-    else
-        infoCover.Visible=false
-        return
-    end
-    local maxWidth=math.max(260,win.AbsolutePosition.X+win.AbsoluteSize.X-cardX-20*scale)
-    local width=math.min(416*scale,maxWidth)
-    local height=86*scale
-    moveCover(infoCover,Vector2.new(cardX,cardY),width,height,scale)
-    cardTitle.TextSize=math.max(11,math.floor(13*scale+0.5))
-    cardSub.TextSize=math.max(10,math.floor(12*scale+0.5))
-    inviteText.TextSize=math.max(9,math.floor(10*scale+0.5))
-    copy.TextSize=math.max(10,math.floor(11*scale+0.5))
-    -- Scale all inset geometry together, including the button hitbox.
-    cardTitle.Position=UDim2.fromOffset(14*scale,9*scale)
-    cardTitle.Size=UDim2.new(1,-25*scale,0,20*scale)
-    cardSub.Position=UDim2.fromOffset(14*scale,32*scale)
-    cardSub.Size=UDim2.new(1,-145*scale,0,32*scale)
-    inviteText.Position=UDim2.fromOffset(14*scale,65*scale)
-    inviteText.Size=UDim2.new(1,-145*scale,0,15*scale)
-    copy.Position=UDim2.new(1,-129*scale,0,27*scale)
-    copy.Size=UDim2.fromOffset(114*scale,30*scale)
-    copyFallback.Position=UDim2.fromOffset(13*scale,46*scale)
-    copyFallback.Size=UDim2.new(1,-26*scale,0,31*scale)
-    infoCover.Visible=true
-end
-
-scan()
-local running=true
-local clock=0
-local connection
-connection=RunService.RenderStepped:Connect(function(dt)
-    if not overlay.Parent then
-        running=false
-        connection:Disconnect()
-        return
-    end
-    clock=clock+dt
-    if clock>1.1 then
-        clock=0
-        safely(scan)
-    end
-    safely(layout)
-end)
-print("[Cactus Anchor] Running cosmetic cover; existing TTD GUI and original buttons remain untouched.")
