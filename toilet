@@ -1,5 +1,5 @@
--- Cactus Hub TTD | Compact Dark v8 + minimized-title visibility repair v2
--- Cosmetic only. Original 534771-byte source preserved unchanged. No protected-code edits.
+-- Cactus Hub TTD | Compact Dark v8 + independent minimized-title high layer v3
+-- Cosmetic only. Original 534771-byte updated source preserved. No changes to original protections.
 
 task.defer(function()
     local ok, err = pcall(function()
@@ -23,7 +23,7 @@ if not player then
 end
 
 -- Clean only previous Cactus cosmetic widgets.
-for _, name in ipairs({"__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop", "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop", "__CactusTTDv8MiniStop", "__CactusTTDv8MiniV2Stop"}) do
+for _, name in ipairs({"__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop", "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop", "__CactusTTDv8MiniStop", "__CactusTTDv8MiniV2Stop", "__CactusTTDv8MiniV3Stop"}) do
     if type(env[name]) == "function" then
         pcall(env[name])
     end
@@ -31,7 +31,7 @@ end
 
 local active = true
 local subtitlePatch, infoPatch
-local minimizedPatch, minimizedLabel, minimizedRenderConn
+local miniGui, miniBox, miniLabel, miniDrawConn, miniWatchActive
 local anchoredAuthor, anchoredCard, anchoredInfo
 local clipboardButton, fallbackInput
 local lastStatus = 0
@@ -56,8 +56,6 @@ local function collectLabels(screen)
             local text = normalize(instance.Text)
             if text == "toilet tower defense hub" then
                 found.title = instance
-            elseif text == "kero | toilet tower defense hub" then
-                found.minimized = instance
             elseif text == "kero" and instance.AbsoluteSize.X < 90 then
                 if not found.author or instance.AbsoluteSize.X < found.author.AbsoluteSize.X then
                     found.author = instance
@@ -159,24 +157,18 @@ local function removeInfo()
     infoPatch, anchoredCard, anchoredInfo, clipboardButton, fallbackInput = nil, nil, nil, nil, nil
 end
 
-local function removeMinimized()
-    if minimizedPatch then pcall(function() minimizedPatch:Destroy() end) end
-    minimizedPatch, minimizedLabel = nil, nil
-end
-
 local function stop()
     active = false
     removeSubtitle()
     removeInfo()
-    removeMinimized()
-    if minimizedRenderConn then
-        minimizedRenderConn:Disconnect()
-        minimizedRenderConn = nil
-    end
+    if miniDrawConn then miniDrawConn:Disconnect(); miniDrawConn = nil end
+    if miniGui then pcall(function() miniGui:Destroy() end); miniGui = nil end
+    miniLabel, miniBox = nil, nil
 end
 env.__CactusTTDv8Stop = stop
 env.__CactusTTDv8MiniStop = stop
 env.__CactusTTDv8MiniV2Stop = stop
+env.__CactusTTDv8MiniV3Stop = stop
 
 local previousOverlaysCleared = setmetatable({}, {__mode = "k"})
 local obsoleteNames = {
@@ -392,132 +384,16 @@ local function attachInfo(card, infoLabel, description, support)
     print(PREFIX .. "Discord controls fitted inside the original Information card.")
 end
 
--- Separate minimized-title finder. The compact bar can live in a DIFFERENT
--- ScreenGui from the expanded WindUI, and the expanded window can be destroyed.
--- Do not require the normal author/title labels before finding the mini bar.
-local function labelVisible(label)
-    if not label or not label.Parent then return false end
-    if label.TextTransparency >= 0.98 then return false end
-    if label.AbsoluteSize.X < 40 or label.AbsoluteSize.Y < 8 then return false end
-    local node = label
-    while node do
-        if node:IsA("GuiObject") and not node.Visible then return false end
-        if node:IsA("CanvasGroup") and node.GroupTransparency >= 0.98 then return false end
-        if node:IsA("ScreenGui") and not node.Enabled then return false end
-        node = node.Parent
-    end
-    local p, sz = label.AbsolutePosition, label.AbsoluteSize
-    local camera = workspace.CurrentCamera
-    if camera then
-        local vp = camera.ViewportSize
-        if p.X + sz.X < 0 or p.Y + sz.Y < 0
-            or p.X > vp.X or p.Y > vp.Y then return false end
-    end
-    return true
-end
-
-local function findMinimizedLabel()
-    if minimizedLabel and minimizedLabel.Parent then return minimizedLabel end
-    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
-    if type(gethui) == "function" then
-        local ok, root = pcall(gethui)
-        if ok and root then table.insert(roots, root) end
-    end
-    local best, bestScore
-    local seen = {}
-    for _, root in ipairs(roots) do
-        if root and not seen[root] then
-            seen[root] = true
-            local objects = {root}
-            for _, descendant in ipairs(root:GetDescendants()) do
-                objects[#objects+1] = descendant
-            end
-            for _, obj in ipairs(objects) do
-                if obj:IsA("TextLabel") or obj:IsA("TextButton") then
-                    local str = normalize(obj.Text)
-                    if str:find("toilet tower defense hub", 1, true)
-                        and str:find("kero", 1, true) then
-                        local score = 0
-                        if labelVisible(obj) then score += 100 end
-                        if str:find("kero |", 1, true) then score += 30 end
-                        if obj.AbsoluteSize.X >= 120 then score += 15 end
-                        local parent = obj.Parent
-                        while parent do
-                            if parent:IsA("ScreenGui") and parent.Name == "WindUI" then
-                                score += 25
-                                break
-                            end
-                            parent = parent.Parent
-                        end
-                        if not best or score > bestScore then
-                            best, bestScore = obj, score
-                        end
-                    end
-                end
-            end
-        end
-    end
-    return best
-end
-
-local function attachMinimized()
-    local label = findMinimizedLabel()
-    if not label then
-        removeMinimized()
-        return
-    end
-    if minimizedLabel ~= label or not minimizedPatch or not minimizedPatch.Parent then
-        removeMinimized()
-        -- Build a sibling of the actual minimized title. This avoids the old
-        -- version's label-child clipping and keeps the exact bar coordinates.
-        minimizedPatch = create("Frame", label.Parent, {
-            Name = "CactusTTD_MinimizedTitle_Only",
-            AnchorPoint = label.AnchorPoint,
-            Position = label.Position,
-            Size = label.Size,
-            Rotation = label.Rotation,
-            BackgroundColor3 = inheritedColor(label),
-            BackgroundTransparency = 0,
-            BorderSizePixel = 0,
-            Active = false,
-            Visible = false,
-            ZIndex = math.max(label.ZIndex + 2, 900),
-        })
-        create("TextLabel", minimizedPatch, {
-            Name = "CactusMinimizedTitleText",
-            Text = "Cactus Hub | Toilet Tower Defense Hub",
-            Font = label.Font,
-            TextColor3 = label.TextColor3,
-            TextStrokeColor3 = label.TextStrokeColor3,
-            TextStrokeTransparency = label.TextStrokeTransparency,
-            TextXAlignment = label.TextXAlignment,
-            TextYAlignment = label.TextYAlignment,
-            TextScaled = true,
-            TextWrapped = false,
-            BackgroundTransparency = 1,
-            Active = false,
-            Size = UDim2.fromScale(1, 1),
-            ZIndex = minimizedPatch.ZIndex + 1,
-        })
-        create("UITextSizeConstraint", minimizedPatch.CactusMinimizedTitleText, {
-            MaxTextSize = math.max(12, label.TextSize),
-            MinTextSize = 9,
-        })
-        minimizedLabel = label
-        print(PREFIX .. "Minimized title overlay attached.")
-    end
-    -- The mini bar's own visibility is authoritative. The expanded title can
-    -- remain Visible=true behind scenes even while the window is minimized.
-    minimizedPatch.Visible = labelVisible(label)
-end
-
 local function update()
     if not active then return end
-    -- Must run independently of findHub: the expanded UI is not necessarily
-    -- present at all while WindUI is minimized.
-    attachMinimized()
     local screen, labels = findHub()
-    if not screen then return end
+    if not screen then
+        if os.clock() - lastStatus > 10 then
+            warn(PREFIX .. "WindUI not detected yet. This file starts the original TTD automatically if one-file version is used.")
+            lastStatus = os.clock()
+        end
+        return
+    end
     clearOldWidgets(screen)
     if labels.author then
         attachSubtitle(labels.author)
@@ -532,20 +408,177 @@ local function update()
     end
 end
 
--- Sync with animations, changes in title size, and dragging. No magic offsets.
-minimizedRenderConn = RunService.RenderStepped:Connect(function()
-    if not active or not minimizedPatch or not minimizedLabel then return end
-    if not minimizedLabel.Parent then
-        removeMinimized()
+-- Separate high-layer display for the minimized title only.
+-- Does NOT overwrite or modify the original title Text property.
+-- This is independent of the expanded hub finder, which may be absent when minimized.
+local MINI_NAME = "CactusTTD_MiniHighLayer_v3"
+local function isMiniVisible(obj)
+    if not obj or not obj.Parent then return false end
+    local screen = obj:FindFirstAncestorWhichIsA("ScreenGui")
+    if not screen or not screen.Enabled then return false end
+    local sz, p = obj.AbsoluteSize, obj.AbsolutePosition
+    if sz.X < 75 or sz.Y < 7 then return false end
+    local camera = workspace.CurrentCamera
+    if camera then
+        local vp = camera.ViewportSize
+        if p.X >= vp.X or p.Y >= vp.Y or p.X+sz.X <= 0 or p.Y+sz.Y <= 0 then
+            return false
+        end
+    end
+    local cur = obj
+    while cur do
+        if cur:IsA("GuiObject") and not cur.Visible then return false end
+        if cur:IsA("CanvasGroup") and cur.GroupTransparency >= 0.98 then return false end
+        if cur:IsA("ScreenGui") and not cur.Enabled then return false end
+        cur = cur.Parent
+    end
+    return true
+end
+
+local function findMiniLabel()
+    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
+    if type(gethui) == "function" then
+        local ok, r = pcall(gethui)
+        if ok and r then roots[#roots+1] = r end
+    end
+    local seen, winner, highScore = {}, nil, -100000
+    for _, root in ipairs(roots) do
+        if root and not seen[root] then
+            seen[root] = true
+            for _, obj in ipairs(root:GetDescendants()) do
+                if obj:IsA("TextLabel") or obj:IsA("TextButton") or obj:IsA("TextBox") then
+                    local t = normalize(obj.Text)
+                    if t:find("kero", 1, true) and t:find("toilet tower defense hub", 1, true)
+                        and isMiniVisible(obj) then
+                        local score = 100
+                        if t:find("kero |", 1, true) then score = score + 40 end
+                        if obj.AbsoluteSize.X > 130 then score = score + 15 end
+                        if obj:FindFirstAncestor("WindUI") then score = score + 20 end
+                        if score > highScore then
+                            highScore, winner = score, obj
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return winner
+end
+
+local function makeMiniLayer(label)
+    if miniGui then pcall(function() miniGui:Destroy() end) end
+    miniGui, miniBox = nil, nil
+    local originalScreen = label:FindFirstAncestorWhichIsA("ScreenGui")
+    if not originalScreen or not originalScreen.Parent then return end
+    -- The new ScreenGui is above the original. Parenting into the original
+    -- label caused clipping/z-index problems in the earlier mini patches.
+    miniGui = Instance.new("ScreenGui")
+    miniGui.Name = MINI_NAME
+    miniGui.ResetOnSpawn = false
+    miniGui.Enabled = false
+    miniGui.DisplayOrder = math.min(2147483000, math.max(1000, originalScreen.DisplayOrder + 100))
+    miniGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+    pcall(function() miniGui.IgnoreGuiInset = originalScreen.IgnoreGuiInset end)
+    pcall(function() miniGui.ScreenInsets = originalScreen.ScreenInsets end)
+    miniGui.Parent = originalScreen.Parent
+
+    miniBox = create("Frame", miniGui, {
+        Name = "CactusTitleCover",
+        AnchorPoint = Vector2.zero,
+        BackgroundColor3 = inheritedColor(label),
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        Active = false,
+        ZIndex = 5,
+    })
+    local title = create("TextLabel", miniBox, {
+        Name = "CactusMinimizedTitle",
+        Text = "Cactus Hub | Toilet Tower Defense Hub",
+        Font = label.Font,
+        TextColor3 = label.TextColor3,
+        TextTransparency = label.TextTransparency,
+        TextStrokeColor3 = label.TextStrokeColor3,
+        TextStrokeTransparency = label.TextStrokeTransparency,
+        TextSize = label.TextSize,
+        TextScaled = true,
+        TextWrapped = false,
+        TextXAlignment = label.TextXAlignment,
+        TextYAlignment = label.TextYAlignment,
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Active = false,
+        ZIndex = 6,
+    })
+    create("UITextSizeConstraint", title, {
+        MinTextSize = 9,
+        MaxTextSize = math.max(12, label.TextSize),
+    })
+    print("[Cactus MINI v3] Detected minimized title; independent cover ready.")
+end
+
+local lastReport = 0
+local miniWasShown = false
+local function updateMini()
+    if not active then return end
+    if not miniLabel or not miniLabel.Parent then
+        miniLabel = findMiniLabel()
+        if not miniLabel then
+            if miniGui then miniGui.Enabled = false end
+            if os.clock() - lastReport > 12 then
+                print("[Cactus MINI v3] Idle — minimized title not visible yet.")
+                lastReport = os.clock()
+            end
+            return
+        end
+        makeMiniLayer(miniLabel)
+    end
+    if not miniGui or not miniGui.Parent or not miniBox then
+        makeMiniLayer(miniLabel)
+    end
+    if miniGui and miniBox then
+        -- Must show ONLY while the original minimized text is visibly displayed.
+        local show = isMiniVisible(miniLabel)
+        miniGui.Enabled = show
+        if show and not miniWasShown then
+            print("[Cactus MINI v3] SHOWING — overlay active on minimized bar.")
+        end
+        miniWasShown = show
+        if show then
+            local pos, size = miniLabel.AbsolutePosition, miniLabel.AbsoluteSize
+            miniBox.Position = UDim2.fromOffset(math.floor(pos.X+0.5), math.floor(pos.Y+0.5))
+            miniBox.Size = UDim2.fromOffset(math.ceil(size.X), math.ceil(size.Y))
+        end
+    end
+end
+
+-- Position sync happens at rendered-frame cadence so dragging is smooth.
+miniDrawConn = RunService.RenderStepped:Connect(function()
+    if not active or not miniLabel or not miniLabel.Parent or not miniGui or not miniBox then
         return
     end
-    minimizedPatch.AnchorPoint = minimizedLabel.AnchorPoint
-    minimizedPatch.Position = minimizedLabel.Position
-    minimizedPatch.Size = minimizedLabel.Size
-    minimizedPatch.Rotation = minimizedLabel.Rotation
-    minimizedPatch.Visible = labelVisible(minimizedLabel)
+    local show = isMiniVisible(miniLabel)
+    miniGui.Enabled = show
+    if show then
+        local pos, size = miniLabel.AbsolutePosition, miniLabel.AbsoluteSize
+        miniBox.Position = UDim2.fromOffset(math.floor(pos.X+0.5), math.floor(pos.Y+0.5))
+        miniBox.Size = UDim2.fromOffset(math.ceil(size.X), math.ceil(size.Y))
+    end
 end)
 
+task.spawn(function()
+    while active do
+        local ok, err = pcall(updateMini)
+        if not ok and os.clock() - lastReport > 8 then
+            warn("[Cactus MINI v3] Detection error: " .. tostring(err))
+            lastReport = os.clock()
+        end
+        task.wait(1.5)
+    end
+end)
+
+print("[Cactus MINI v3] LOADED — waiting for minimization.")
+
+-- Expanded-window v8 elements still use their original anchors.
 task.spawn(function()
     while active do
         local ok, err = pcall(update)
@@ -553,14 +586,14 @@ task.spawn(function()
             warn(PREFIX .. "UI attachment problem: " .. tostring(err))
             lastStatus = os.clock()
         end
-        task.wait(0.7)
+        task.wait(1)
     end
 end)
 
-print(PREFIX .. "v8 minimized-title fix running (checking for the compact title).")
+print(PREFIX .. "Started. Waiting for the original WindUI.")
 
     end)
-    if not ok then warn("[Cactus TTD v8 Mini] Layer error: " .. tostring(err)) end
+    if not ok then warn("[Cactus TTD v8] Layer error: " .. tostring(err)) end
 end)
 
 -- ===== BEGIN ORIGINAL TTD RELEASE (unchanged) =====
