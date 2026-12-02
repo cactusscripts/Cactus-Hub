@@ -1,9 +1,13 @@
--- Cactus Hub | Dragon Tower Defense | Compact Dark TTD-v8-style overlay
--- Cosmetic layer only. Protected source appended byte-for-byte unchanged.
+-- Cactus Hub | Dragon Tower Defense | TTD v8 matched-interface overlay
+-- Cosmetic layer with narrow title matching and native-card anchors.
+-- Original code is appended byte-for-byte; no source or protection modifications.
+
+-- Cactus Hub Dragon Tower Defense | Compact Dark TTD-v8-style overlay
+-- Cosmetic only. Original 512114-byte Dragon Tower Defense source preserved unchanged. No protected-code edits.
 
 task.defer(function()
     local ok, err = pcall(function()
--- Cactus Hub Dragon Tower Defense | native-card compact dark cosmetic layer
+-- Cactus Hub Dragon Tower Defense | v8 native-card compact dark cosmetic layer
 -- Uses original Roblox UI descendants as anchors (no screen coordinates).
 -- Original labels, features, and protection logic are not modified.
 -- Cosmetic UI layer; does not edit the protected source or its runtime checks.
@@ -14,7 +18,7 @@ local TextService = game:GetService("TextService")
 local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local INVITE = "https://discord.gg/CP2RHTgbFT"
-local PREFIX = "[Cactus DragonTD] "
+local PREFIX = "[Cactus DragonTD v8] "
 local env = (type(getgenv) == "function" and getgenv()) or _G
 
 if not player then
@@ -22,9 +26,12 @@ if not player then
     return
 end
 
--- Clean up this game's previous cosmetic overlay, if rerun.
-local STOP_KEY = "__CactusHub_DragonTD_v8OverlayStop"
-if type(env[STOP_KEY]) == "function" then pcall(env[STOP_KEY]) end
+-- Clean only previous Cactus cosmetic widgets.
+for _, name in ipairs({"__CactusDragonTDCompactStop", "__CactusDragonTDAttachedStop", "__CactusDragonTDAddonStop", "__CactusDragonTDv6Stop", "__CactusDragonTDv7Stop", "__CactusDragonTDv8Stop", "__CactusDragonTDv8MiniStop", "__CactusDragonTDv8MiniV2Stop"}) do
+    if type(env[name]) == "function" then
+        pcall(env[name])
+    end
+end
 
 local active = true
 local subtitlePatch, infoPatch
@@ -46,84 +53,78 @@ local function normalize(s)
     return (tostring(s or ""):gsub("<[^>]*>", ""):gsub("%s+", " "):lower():match("^%s*(.-)%s*$"))
 end
 
--- Each game may use a slightly different visible title.
-local GAME_TITLES = {"dragon tower defense", "dragon td"}
-local lastScreen
+-- Deliberately match this game's WindUI labels instead of scanning arbitrary GUIs.
+local function isDragonTDTitle(text)
+    return text == "dragon tower defense hub"
+        or text == "dragon tower defense"
+        or text == "dragon td hub"
+        or text == "dragon td"
+end
 
-local function titleMatches(text)
-    if text:find("cactus hub", 1, true) then return false end
-    for _, alias in ipairs(GAME_TITLES) do
-        if text:find(alias, 1, true) then return true end
-    end
-    return false
+local function isDragonTDMiniTitle(text)
+    if not text:find("kero | ", 1, true) then return false end
+    return isDragonTDTitle(text:gsub("^kero%s*|%s*", ""))
 end
 
 local function collectLabels(screen)
     local found = {}
+    local authorCandidates = {}
     for _, instance in ipairs(screen:GetDescendants()) do
-        if instance:IsA("TextLabel") or instance:IsA("TextButton") then
+        if instance:IsA("TextLabel") then
             local text = normalize(instance.Text)
-            local isTitle = titleMatches(text)
-            if isTitle and text:find("kero", 1, true) and instance.AbsoluteSize.X >= 95 then
+            if isDragonTDTitle(text) then
+                found.title = instance
+            elseif isDragonTDMiniTitle(text) then
                 found.minimized = instance
-            elseif isTitle and not text:find("kero", 1, true) then
-                if not found.title or text:find("hub", 1, true) then
-                    found.title = instance
-                end
-            elseif text == "kero" and instance:IsA("TextLabel") and instance.AbsoluteSize.X < 95 then
-                if not found.author or instance.AbsoluteSize.X < found.author.AbsoluteSize.X then
-                    found.author = instance
-                end
-            elseif (text:find("made by kero", 1, true) or text:find("made by k e r o", 1, true)) and instance:IsA("TextLabel") then
+            elseif text == "kero" and instance.AbsoluteSize.X < 90 then
+                authorCandidates[#authorCandidates+1] = instance
+            elseif text == "everything are made by kero"
+                    or text == "everything is made by kero"
+                    or text == "made by kero" then
                 found.info = instance
-            elseif text == "information" and instance:IsA("TextLabel") then
-                found.infoHeading = instance
-            elseif text:find("discord", 1, true) and not text:find("cactus", 1, true)
-                    and instance:IsA("TextLabel") and #text > 25 then
+            elseif text:find("feel free to join discord", 1, true) then
                 found.description = instance
             elseif text == "support" then
                 found.support = instance
             end
         end
     end
-    -- Graceful fallback for differently worded Info sections.
-    if not found.info then found.info = found.infoHeading end
-    if not found.description then found.description = found.info end
-    if (found.title and found.author) or (found.author and found.info) then
-        return found
-    end
-end
-
-local function findHub()
-    if lastScreen and lastScreen.Parent then
-        local labels = collectLabels(lastScreen)
-        if labels then return lastScreen, labels end
-    end
-    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
-    if type(gethui) == "function" then
-        local ok, gui = pcall(gethui)
-        if ok and gui then table.insert(roots, gui) end
-    end
-    local visited = {}
-    local screens = {}
-    for _, root in ipairs(roots) do
-        if root and not visited[root] then
-            visited[root] = true
-            if root:IsA("ScreenGui") then screens[#screens+1] = root end
-            for _, child in ipairs(root:GetDescendants()) do
-                if child:IsA("ScreenGui") then screens[#screens+1] = child end
+    -- Anchor the subtitle to the author beside THIS game's title only.
+    if found.title then
+        local titlePos = found.title.AbsolutePosition
+        local bestDistance
+        for _, candidate in ipairs(authorCandidates) do
+            local cp = candidate.AbsolutePosition
+            local distance = math.abs(cp.X - titlePos.X) + math.abs(cp.Y - titlePos.Y)
+            if distance < 110 and (not bestDistance or distance < bestDistance) then
+                found.author, bestDistance = candidate, distance
             end
         end
     end
-    -- Try WindUI first; some versions use a different ScreenGui name.
-    table.sort(screens, function(a, b)
-        return (a.Name == "WindUI" and 1 or 0) > (b.Name == "WindUI" and 1 or 0)
-    end)
-    for _, screen in ipairs(screens) do
-        local labels = collectLabels(screen)
-        if labels then
-            lastScreen = screen
-            return screen, labels
+    if found.title and found.author then return found end
+end
+
+local function findHub()
+    local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
+    if type(gethui) == "function" then
+        local ok, gui = pcall(gethui)
+        if ok then table.insert(roots, gui) end
+    end
+    for _, node in ipairs(roots) do
+        if node then
+            local screens = {}
+            if node:IsA("ScreenGui") and node.Name == "WindUI" then
+                table.insert(screens, node)
+            end
+            for _, child in ipairs(node:GetDescendants()) do
+                if child:IsA("ScreenGui") and child.Name == "WindUI" then
+                    table.insert(screens, child)
+                end
+            end
+            for _, screen in ipairs(screens) do
+                local labels = collectLabels(screen)
+                if labels then return screen, labels end
+            end
         end
     end
 end
@@ -203,26 +204,39 @@ local function stop()
         minimizedRenderConn = nil
     end
 end
-env[STOP_KEY] = stop
+env.__CactusDragonTDv8Stop = stop
+env.__CactusDragonTDv8MiniStop = stop
+env.__CactusDragonTDv8MiniV2Stop = stop
 
+local previousOverlaysCleared = setmetatable({}, {__mode = "k"})
+local obsoleteNames = {
+    CactusDragonTD_Subtitle_v5 = true,
+    CactusDragonTD_Subtitle_v6 = true,
+    CactusDragonTD_Subtitle_v7 = true,
+    CactusDragonTD_CommunityCard_v5 = true,
+    CactusDragonTD_CommunityCard_v6 = true,
+    CactusDragonTD_CommunityCard_v7 = true,
+}
 local function clearOldWidgets(screen)
-    -- Remove only an earlier instance of THIS overlay from the same UI.
-    local names = {
-        ["CactusDragonTD_Subtitle_v8"] = true,
-        ["CactusDragonTD_CommunityCard_v8"] = true,
-        ["CactusDragonTD_MinimizedTitle_v8"] = true,
-    }
+    if previousOverlaysCleared[screen] then return end
+    previousOverlaysCleared[screen] = true
+    local removed = 0
     for _, obj in ipairs(screen:GetDescendants()) do
-        if names[obj.Name] and obj ~= subtitlePatch and obj ~= infoPatch and obj ~= minimizedPatch then
+        if obsoleteNames[obj.Name] then
             pcall(function() obj:Destroy() end)
+            removed += 1
         end
+    end
+    if removed > 0 then
+        print(PREFIX .. "Removed " .. removed .. " older Cactus overlay widgets.")
     end
 end
 
 local function attachSubtitle(label)
     if anchoredAuthor == label and subtitlePatch and subtitlePatch.Parent == label then return end
     removeSubtitle()
-    -- Keep the compact author patch attached to the native label so dragging follows.
+    -- Place patch INSIDE the original author TextLabel. Its origin is therefore
+    -- exactly the original Kero text position, including UIScale and dragging.
     subtitlePatch = create("Frame", label, {
         Name = "CactusDragonTD_Subtitle_v8",
         Position = UDim2.fromScale(0, 0),
@@ -444,15 +458,26 @@ local function findMinimizedLabel()
     for _, root in ipairs(roots) do
         if root and not seen[root] then
             seen[root] = true
-            for _, obj in ipairs(root:GetDescendants()) do
+            local objects = {root}
+            for _, descendant in ipairs(root:GetDescendants()) do
+                objects[#objects+1] = descendant
+            end
+            for _, obj in ipairs(objects) do
                 if obj:IsA("TextLabel") or obj:IsA("TextButton") then
                     local str = normalize(obj.Text)
-                    if titleMatches(str) and str:find("kero", 1, true)
-                        and obj.AbsoluteSize.X >= 95 then
+                    if isDragonTDMiniTitle(str) then
                         local score = 0
                         if labelVisible(obj) then score += 100 end
-                        if str:find("kero |", 1, true) then score += 30 end
+                        if isDragonTDMiniTitle(str) then score += 30 end
                         if obj.AbsoluteSize.X >= 120 then score += 15 end
+                        local parent = obj.Parent
+                        while parent do
+                            if parent:IsA("ScreenGui") and parent.Name == "WindUI" then
+                                score += 25
+                                break
+                            end
+                            parent = parent.Parent
+                        end
                         if not best or score > bestScore then
                             best, bestScore = obj, score
                         end
@@ -475,7 +500,7 @@ local function attachMinimized()
         -- Build a sibling of the actual minimized title. This avoids the old
         -- version's label-child clipping and keeps the exact bar coordinates.
         minimizedPatch = create("Frame", label.Parent, {
-            Name = "CactusDragonTD_MinimizedTitle_v8",
+            Name = "CactusDragonTD_MinimizedTitle_Only",
             AnchorPoint = label.AnchorPoint,
             Position = label.Position,
             Size = label.Size,
@@ -489,7 +514,7 @@ local function attachMinimized()
         })
         create("TextLabel", minimizedPatch, {
             Name = "CactusMinimizedTitleText",
-            Text = "Cactus Hub | Toilet Tower Defense Hub",
+            Text = "Cactus Hub | Dragon Tower Defense Hub",
             Font = label.Font,
             TextColor3 = label.TextColor3,
             TextStrokeColor3 = label.TextStrokeColor3,
@@ -561,10 +586,10 @@ task.spawn(function()
     end
 end)
 
-print(PREFIX .. "Cactus cosmetic overlay loaded; waiting for the original UI.")
+print(PREFIX .. "v8 minimized-title fix running (checking for the compact title).")
 
     end)
-    if not ok then warn("[Cactus DragonTD] Layer error: " .. tostring(err)) end
+    if not ok then warn("[Cactus DragonTD v8 Mini] Layer error: " .. tostring(err)) end
 end)
 
 -- ===== BEGIN ORIGINAL DRAGON TOWER DEFENSE RELEASE (unchanged) =====
