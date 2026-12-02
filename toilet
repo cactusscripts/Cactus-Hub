@@ -1,4 +1,4 @@
--- Cactus Hub TTD | Compact Dark v8 | full-card anchor
+-- Cactus Hub TTD | Compact Dark v8 + minimized-only title overlay
 -- Cosmetic only. Original 534771-byte updated source preserved. No changes to original protections.
 
 task.defer(function()
@@ -11,6 +11,7 @@ task.defer(function()
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 local TextService = game:GetService("TextService")
+local RunService = game:GetService("RunService")
 local player = Players.LocalPlayer
 local INVITE = "https://discord.gg/CP2RHTgbFT"
 local PREFIX = "[Cactus TTD v8] "
@@ -22,7 +23,7 @@ if not player then
 end
 
 -- Clean only previous Cactus cosmetic widgets.
-for _, name in ipairs({"__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop", "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop"}) do
+for _, name in ipairs({"__CactusTTDCompactStop", "__CactusTTDAttachedStop", "__CactusTTDAddonStop", "__CactusTTDv6Stop", "__CactusTTDv7Stop", "__CactusTTDv8Stop", "__CactusTTDv8MiniStop"}) do
     if type(env[name]) == "function" then
         pcall(env[name])
     end
@@ -30,6 +31,7 @@ end
 
 local active = true
 local subtitlePatch, infoPatch
+local minimizedPatch, minimizedLabel, minimizedRenderConn
 local anchoredAuthor, anchoredCard, anchoredInfo
 local clipboardButton, fallbackInput
 local lastStatus = 0
@@ -54,6 +56,8 @@ local function collectLabels(screen)
             local text = normalize(instance.Text)
             if text == "toilet tower defense hub" then
                 found.title = instance
+            elseif text == "kero | toilet tower defense hub" then
+                found.minimized = instance
             elseif text == "kero" and instance.AbsoluteSize.X < 90 then
                 if not found.author or instance.AbsoluteSize.X < found.author.AbsoluteSize.X then
                     found.author = instance
@@ -155,12 +159,23 @@ local function removeInfo()
     infoPatch, anchoredCard, anchoredInfo, clipboardButton, fallbackInput = nil, nil, nil, nil, nil
 end
 
+local function removeMinimized()
+    if minimizedPatch then pcall(function() minimizedPatch:Destroy() end) end
+    minimizedPatch, minimizedLabel = nil, nil
+end
+
 local function stop()
     active = false
     removeSubtitle()
     removeInfo()
+    removeMinimized()
+    if minimizedRenderConn then
+        minimizedRenderConn:Disconnect()
+        minimizedRenderConn = nil
+    end
 end
 env.__CactusTTDv8Stop = stop
+env.__CactusTTDv8MiniStop = stop
 
 local previousOverlaysCleared = setmetatable({}, {__mode = "k"})
 local obsoleteNames = {
@@ -376,6 +391,86 @@ local function attachInfo(card, infoLabel, description, support)
     print(PREFIX .. "Discord controls fitted inside the original Information card.")
 end
 
+-- This is a SECOND, independent cosmetic label for WindUI's *minimized*
+-- title bar. It does not touch the original title's Text and does not alter
+-- the working expanded-window subtitle or Discord panel.
+-- The patch is parented to the minimized label, so window dragging and UIScale
+-- are inherited automatically; there are no fixed screen coordinates.
+local function guiVisibleThroughParents(obj)
+    if not obj or not obj.Parent then return false end
+    local current = obj
+    while current do
+        if current:IsA("GuiObject") and not current.Visible then
+            return false
+        end
+        if current:IsA("ScreenGui") and not current.Enabled then
+            return false
+        end
+        current = current.Parent
+    end
+    return true
+end
+
+local function minimizedShouldShow(labels)
+    if not labels or not guiVisibleThroughParents(labels.minimized) then
+        return false
+    end
+    -- Expanded title/author visible => do not show the minimized overlay.
+    -- The minimized title is a separate WindUI element, hidden when expanded.
+    if guiVisibleThroughParents(labels.author) and guiVisibleThroughParents(labels.title) then
+        return false
+    end
+    return true
+end
+
+local lastMinimizedLabels
+local function attachMinimized(labels)
+    local label = labels and labels.minimized
+    if not label then
+        removeMinimized()
+        lastMinimizedLabels = nil
+        return
+    end
+    if minimizedLabel ~= label or not minimizedPatch or minimizedPatch.Parent ~= label then
+        removeMinimized()
+        -- Cover only the existing minimized text label, *not* the entire
+        -- title bar, buttons, or the expanded window.
+        minimizedPatch = create("Frame", label, {
+            Name = "CactusTTD_MinimizedTitle_Only",
+            Size = UDim2.fromScale(1, 1),
+            Position = UDim2.fromScale(0, 0),
+            BackgroundColor3 = inheritedColor(label),
+            BackgroundTransparency = 0,
+            BorderSizePixel = 0,
+            Active = false,
+            Visible = false,
+            ZIndex = math.max(label.ZIndex + 1, 100),
+        })
+        create("TextLabel", minimizedPatch, {
+            Name = "CactusMinimizedTitleText",
+            Text = "Cactus Hub | Toilet Tower Defense Hub",
+            Font = label.Font,
+            TextColor3 = label.TextColor3,
+            TextTransparency = label.TextTransparency,
+            TextStrokeTransparency = label.TextStrokeTransparency,
+            TextXAlignment = label.TextXAlignment,
+            TextYAlignment = label.TextYAlignment,
+            TextScaled = true,
+            TextWrapped = false,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ZIndex = minimizedPatch.ZIndex + 1,
+        })
+        create("UITextSizeConstraint", minimizedPatch.CactusMinimizedTitleText, {
+            MaxTextSize = math.max(12, label.TextSize),
+            MinTextSize = 9,
+        })
+        minimizedLabel = label
+    end
+    lastMinimizedLabels = labels
+    minimizedPatch.Visible = minimizedShouldShow(labels)
+end
+
 local function update()
     if not active then return end
     local screen, labels = findHub()
@@ -387,6 +482,7 @@ local function update()
         return
     end
     clearOldWidgets(screen)
+    attachMinimized(labels)
     if labels.author then
         attachSubtitle(labels.author)
     else
@@ -400,8 +496,15 @@ local function update()
     end
 end
 
--- No RenderStepped positioning is needed: parent-child attachments inherit all
--- drag, animation and UIScale transforms from the original WindUI components.
+-- Only the minimized label's visibility is polled per frame. Its position
+-- needs no polling because parent-child attachments inherit the window motion.
+minimizedRenderConn = RunService.RenderStepped:Connect(function()
+    if active and minimizedPatch and minimizedPatch.Parent then
+        minimizedPatch.Visible = minimizedShouldShow(lastMinimizedLabels)
+    end
+end)
+
+-- The expanded-window v8 attachments remain unchanged.
 task.spawn(function()
     while active do
         local ok, err = pcall(update)
