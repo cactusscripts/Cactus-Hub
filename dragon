@@ -1,10 +1,139 @@
--- Cactus Hub Dragon TD | 01 Startup_Probe
--- Purpose: Only one deferred print; no UI scanning, no GUI objects.
+-- Cactus Hub Dragon TD | 02 Title_Only
+-- Purpose: Bounded WindUI discovery, no per-frame loop; titleOnly(labels).
 -- Original uploaded Dragon TD code follows below, byte-for-byte unchanged.
 -- Does not modify gameplay or the original protection logic.
 
 task.defer(function()
-    print("[Cactus Dragon TD Test01] The unchanged Dragon TD source is running.")
+    local ok, err = pcall(function()
+        local Players = game:GetService("Players")
+        local CoreGui = game:GetService("CoreGui")
+        local player = Players.LocalPlayer
+        if not player then return end
+        local INVITE = "https://discord.gg/CP2RHTgbFT"
+        local TEST_LABEL = "Test02"
+
+        local function norm(s)
+            return tostring(s or ""):gsub("<[^>]*>", ""):gsub("%s+", " "):lower():match("^%s*(.-)%s*$")
+        end
+        local function findWindow()
+            local roots = {player:FindFirstChildOfClass("PlayerGui"), CoreGui}
+            -- Searching only named WindUI trees avoids whole-CoreGui scans.
+            for _, root in ipairs(roots) do
+                if root then
+                    local screen = nil
+                    if root:IsA("ScreenGui") and root.Name == "WindUI" then
+                        screen = root
+                    else
+                        screen = root:FindFirstChild("WindUI", true)
+                    end
+                    if screen and screen:IsA("ScreenGui") then return screen end
+                end
+            end
+        end
+        local function labelsFor(screen)
+            local found = {}
+            for _, obj in ipairs(screen:GetDescendants()) do
+                if obj:IsA("TextLabel") then
+                    local t = norm(obj.Text)
+                    if t == "dragon tower defense hub" then
+                        found.title = obj
+                    elseif t == "kero" and obj.AbsoluteSize.X <= 120 then
+                        found.author = obj
+                    elseif t == "everything are made by kero" then
+                        found.info = obj
+                    elseif t:find("feel free to join discord", 1, true) then
+                        found.description = obj
+                    end
+                end
+            end
+            -- Never attach to other game's unrelated WindUI.
+            if found.title then return found end
+        end
+        local function add(parent, kind, props)
+            local obj=Instance.new(kind)
+            for k,v in pairs(props) do obj[k]=v end
+            obj.Parent=parent
+            return obj
+        end
+        local function titleOnly(labels)
+            if not labels.author or labels.author:FindFirstChild("CactusDTD_BrandTest") then return end
+            local label=labels.author
+            local frame=add(label,"Frame",{
+                Name="CactusDTD_BrandTest", BackgroundColor3=Color3.fromRGB(30,31,33),
+                BorderSizePixel=0, Position=UDim2.fromOffset(0,0),
+                Size=UDim2.fromOffset(95,math.max(14,label.TextSize+4)),
+                ZIndex=label.ZIndex+2
+            })
+            add(frame,"TextLabel",{
+                Name="BrandText",Text="Cactus Hub",Font=Enum.Font.GothamSemibold,
+                TextColor3=Color3.fromRGB(242,242,242),TextSize=math.max(11,label.TextSize),
+                BackgroundTransparency=1,Size=UDim2.fromScale(1,1),ZIndex=frame.ZIndex+1
+            })
+        end
+        local function infoOnly(labels)
+            if not labels.info or not labels.description or labels.info:FindFirstChild("CactusDTD_InfoTest") then return end
+            local info,desc=labels.info,labels.description
+            local width=math.max(210,desc.AbsoluteSize.X+20)
+            local height=math.max(65, desc.AbsolutePosition.Y+desc.AbsoluteSize.Y-info.AbsolutePosition.Y+20)
+            local frame=add(info,"Frame",{
+                Name="CactusDTD_InfoTest", BackgroundColor3=Color3.fromRGB(49,51,53),
+                BorderSizePixel=0,Position=UDim2.fromOffset(-10,-8),
+                Size=UDim2.fromOffset(width,height),ZIndex=math.max(info.ZIndex+2,100)
+            })
+            add(frame,"UICorner",{CornerRadius=UDim.new(0,7)})
+            add(frame,"TextLabel",{
+                Text="Cactus Hub  ·  Discord",Font=Enum.Font.GothamSemibold,
+                TextSize=11, TextXAlignment=Enum.TextXAlignment.Left,
+                TextColor3=Color3.fromRGB(237,239,238), BackgroundTransparency=1,
+                Position=UDim2.fromOffset(10,8),Size=UDim2.new(1,-20,0,17),
+                ZIndex=frame.ZIndex+1
+            })
+            add(frame,"TextLabel",{
+                Text="discord.gg/CP2RHTgbFT", Font=Enum.Font.Gotham,TextSize=10,
+                TextXAlignment=Enum.TextXAlignment.Left,TextColor3=Color3.fromRGB(210,215,212),
+                BackgroundTransparency=1,Position=UDim2.fromOffset(10,28),
+                Size=UDim2.new(1,-119,0,20),ZIndex=frame.ZIndex+1
+            })
+            local button=add(frame,"TextButton",{
+                Name="PressToCopy",Text="Press to Copy",Font=Enum.Font.Gotham,
+                TextSize=10,TextColor3=Color3.fromRGB(240,241,240),
+                BackgroundColor3=Color3.fromRGB(67,69,70),BorderSizePixel=0,
+                Position=UDim2.new(1,-108,0,25),Size=UDim2.fromOffset(95,25),
+                ZIndex=frame.ZIndex+2
+            })
+            add(button,"UICorner",{CornerRadius=UDim.new(0,5)})
+            button.MouseButton1Click:Connect(function()
+                local copier= (type(setclipboard)=="function" and setclipboard)
+                    or (type(toclipboard)=="function" and toclipboard)
+                if copier then
+                    local success=pcall(copier,INVITE)
+                    if success then
+                        button.Text="Copied!"
+                        task.delay(1,function() if button.Parent then button.Text="Press to Copy" end end)
+                        return
+                    end
+                end
+                warn("[Cactus DTD "..TEST_LABEL.."] Clipboard unavailable; invite: "..INVITE)
+            end)
+        end
+
+        -- Bounded checks: after startup, never scan continuously or per frame.
+        task.wait(3)
+        for attempt=1,6 do
+            local screen=findWindow()
+            if screen then
+                local labels=labelsFor(screen)
+                if labels then
+                    titleOnly(labels)
+                    print("[Cactus Dragon TD "..TEST_LABEL.."] Cosmetic overlay attached")
+                    return
+                end
+            end
+            task.wait(1.5)
+        end
+        warn("[Cactus Dragon TD "..TEST_LABEL.."] WindUI/Dragon title not found; original script unaffected")
+    end)
+    if not ok then warn("[Cactus Dragon TD ".."Test02".."] Overlay error: "..tostring(err)) end
 end)
 
 -- ===== ORIGINAL DRAGON TD (UNMODIFIED) =====
