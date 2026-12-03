@@ -1,151 +1,196 @@
--- Cactus Hub | Dragon Tower Defense | standalone cosmetic overlay
--- This file does not contain, load, read, rename, patch, or modify Kero Hub.
--- It does not search for Kero's UI or edit any third-party GUI instance.
--- For a Roblox client in an experience you control, place this code in a LocalScript.
+-- Cactus Hub | Dragon Tower Defense | independent, visual-only overlay
+-- Use in a client LocalScript in a Roblox experience you control.
+-- Does not include, download, execute, inspect, rename, or modify Kero Hub.
+-- It creates only its own GUI under the local player's PlayerGui.
 
 local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local player = Players.LocalPlayer
 if not player then
-    warn("[Cactus Hub] This cosmetic UI must run in a client LocalScript.")
+    warn("[Cactus Hub] Client LocalScript required.")
     return
 end
 
 local playerGui = player:WaitForChild("PlayerGui")
-local GUI_NAME = "CactusHub_DragonTD_Cosmetic_Independent"
-local existing = playerGui:FindFirstChild(GUI_NAME)
-if existing then
-    existing.Enabled = true
+local guiName = "CactusHub_DragonTD_Independent_v2"
+if playerGui:FindFirstChild(guiName) then
+    -- Never create overlapping duplicates. Do not touch any other GUI.
     return
 end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = GUI_NAME
-gui.IgnoreGuiInset = true
-gui.ResetOnSpawn = false
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.DisplayOrder = 5000
-gui.Parent = playerGui
-
-local function add(className, parent, properties)
+local function create(className, parent, props)
     local obj = Instance.new(className)
-    for key, value in pairs(properties) do obj[key] = value end
+    for name, value in pairs(props) do
+        obj[name] = value
+    end
     obj.Parent = parent
     return obj
 end
 
-local charcoal = Color3.fromRGB(28, 30, 32)
-local gray = Color3.fromRGB(41, 44, 47)
-local white = Color3.fromRGB(240, 243, 241)
-local muted = Color3.fromRGB(174, 184, 176)
-local green = Color3.fromRGB(96, 188, 115)
+local COLOR = {
+    background = Color3.fromRGB(26, 29, 29),
+    card = Color3.fromRGB(39, 43, 43),
+    edge = Color3.fromRGB(70, 78, 73),
+    text = Color3.fromRGB(238, 242, 239),
+    secondary = Color3.fromRGB(174, 183, 177),
+    cactus = Color3.fromRGB(108, 192, 130),
+    button = Color3.fromRGB(53, 102, 69),
+}
 
-local panel = add("Frame", gui, {
-    Name = "IndependentOverlay", AnchorPoint = Vector2.new(0.5, 0),
-    Position = UDim2.new(0.5, 0, 0, 70), Size = UDim2.fromOffset(292, 122),
-    BackgroundColor3 = charcoal, BorderSizePixel = 0, Active = true,
-})
-add("UICorner", panel, {CornerRadius = UDim.new(0, 9)})
-add("UIStroke", panel, {Color = Color3.fromRGB(69, 74, 70), Thickness = 1})
-
-local header = add("Frame", panel, {
-    Name = "DragHandle", BackgroundTransparency = 1, BorderSizePixel = 0,
-    Position = UDim2.fromOffset(0, 0), Size = UDim2.new(1, 0, 0, 43), Active = true,
-})
-add("TextLabel", header, {
-    Name = "Brand", Text = "Cactus Hub", Font = Enum.Font.GothamBold,
-    TextSize = 16, TextColor3 = white, TextXAlignment = Enum.TextXAlignment.Left,
-    BackgroundTransparency = 1, Position = UDim2.fromOffset(13, 7),
-    Size = UDim2.new(1, -49, 0, 19),
-})
-add("TextLabel", header, {
-    Text = "DRAGON TOWER DEFENSE", Font = Enum.Font.GothamMedium, TextSize = 10,
-    TextColor3 = green, TextXAlignment = Enum.TextXAlignment.Left,
-    BackgroundTransparency = 1, Position = UDim2.fromOffset(13, 26),
-    Size = UDim2.new(1, -49, 0, 13),
+local gui = create("ScreenGui", playerGui, {
+    Name = guiName,
+    ResetOnSpawn = false,
+    IgnoreGuiInset = false,
+    DisplayOrder = 50,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 })
 
-local toggle = add("TextButton", header, {
-    Name = "Minimize", Text = "−", Font = Enum.Font.GothamBold,
-    TextSize = 20, TextColor3 = muted, BackgroundTransparency = 1,
-    Position = UDim2.new(1, -38, 0, 6), Size = UDim2.fromOffset(30, 28),
+-- Entirely independent, draggable cosmetic panel.
+local panel = create("Frame", gui, {
+    Name = "CactusCosmeticPanel",
+    AnchorPoint = Vector2.new(0.5, 0),
+    Position = UDim2.new(0.5, 0, 0, 76),
+    Size = UDim2.fromOffset(302, 140),
+    BackgroundColor3 = COLOR.background,
+    BorderSizePixel = 0,
+    Active = true,
+})
+create("UICorner", panel, { CornerRadius = UDim.new(0, 9) })
+create("UIStroke", panel, { Color = COLOR.edge, Thickness = 1 })
+
+local header = create("TextButton", panel, {
+    Name = "DragHandle",
+    Text = "",
+    AutoButtonColor = false,
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(0, 0),
+    Size = UDim2.new(1, 0, 0, 44),
 })
 
-local content = add("Frame", panel, {
-    Name = "DiscordInfo", BackgroundColor3 = gray, BorderSizePixel = 0,
-    Position = UDim2.fromOffset(8, 48), Size = UDim2.new(1, -16, 0, 66),
-})
-add("UICorner", content, {CornerRadius = UDim.new(0, 6)})
-add("TextLabel", content, {
-    Text = "Discord", Font = Enum.Font.GothamSemibold,
-    TextSize = 12, TextColor3 = white, TextXAlignment = Enum.TextXAlignment.Left,
-    BackgroundTransparency = 1, Position = UDim2.fromOffset(10, 7),
-    Size = UDim2.new(1, -20, 0, 17),
-})
-local link = add("TextBox", content, {
-    Name = "DiscordInvite", Text = "discord.gg/CP2RHTgbFT",
-    Font = Enum.Font.Gotham, TextSize = 11, TextColor3 = muted,
-    BackgroundTransparency = 1, TextEditable = false, ClearTextOnFocus = false,
+create("TextLabel", header, {
+    Name = "CactusTitle",
+    BackgroundTransparency = 1,
+    Text = "Cactus Hub",
+    TextColor3 = COLOR.text,
+    Font = Enum.Font.GothamBold,
+    TextSize = 17,
     TextXAlignment = Enum.TextXAlignment.Left,
-    Position = UDim2.fromOffset(10, 31), Size = UDim2.new(1, -115, 0, 23),
+    Position = UDim2.fromOffset(12, 5),
+    Size = UDim2.new(1, -60, 0, 22),
 })
-local copy = add("TextButton", content, {
-    Name = "PressToCopy", Text = "Press to Copy",
-    Font = Enum.Font.GothamSemibold, TextSize = 11, TextColor3 = white,
-    BackgroundColor3 = Color3.fromRGB(57, 105, 68), BorderSizePixel = 0,
-    Position = UDim2.new(1, -106, 0, 31), Size = UDim2.fromOffset(98, 24),
+create("TextLabel", header, {
+    Name = "GameSubtitle",
+    BackgroundTransparency = 1,
+    Text = "DRAGON TOWER DEFENSE  |  COSMETIC OVERLAY",
+    TextColor3 = COLOR.cactus,
+    Font = Enum.Font.Gotham,
+    TextSize = 9,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Position = UDim2.fromOffset(12, 27),
+    Size = UDim2.new(1, -60, 0, 13),
 })
-add("UICorner", copy, {CornerRadius = UDim.new(0, 5)})
+local minimize = create("TextButton", header, {
+    Name = "Minimize",
+    Text = "−",
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    TextColor3 = COLOR.secondary,
+    BackgroundTransparency = 1,
+    Position = UDim2.new(1, -35, 0, 7),
+    Size = UDim2.fromOffset(28, 28),
+})
 
+local card = create("Frame", panel, {
+    Name = "CactusInformation",
+    BackgroundColor3 = COLOR.card,
+    BorderSizePixel = 0,
+    Position = UDim2.fromOffset(9, 49),
+    Size = UDim2.new(1, -18, 0, 80),
+})
+create("UICorner", card, { CornerRadius = UDim.new(0, 6) })
+create("TextLabel", card, {
+    BackgroundTransparency = 1,
+    Text = "Information  ·  Cactus Hub Discord",
+    TextColor3 = COLOR.text,
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 12,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Position = UDim2.fromOffset(10, 8),
+    Size = UDim2.new(1, -20, 0, 19),
+})
+
+-- Normal Roblox LocalScripts cannot write to the operating system clipboard.
+-- An editable text box lets a player select and copy the invite manually.
+local invite = create("TextBox", card, {
+    Name = "SelectableInvite",
+    Text = "https://discord.gg/CP2RHTgbFT",
+    ClearTextOnFocus = false,
+    MultiLine = false,
+    TextEditable = true,
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+    TextColor3 = COLOR.secondary,
+    TextXAlignment = Enum.TextXAlignment.Left,
+    BackgroundTransparency = 1,
+    Position = UDim2.fromOffset(10, 37),
+    Size = UDim2.new(1, -112, 0, 25),
+})
+local copy = create("TextButton", card, {
+    Name = "SelectInviteButton",
+    Text = "Select Link",
+    Font = Enum.Font.GothamSemibold,
+    TextSize = 11,
+    TextColor3 = COLOR.text,
+    BackgroundColor3 = COLOR.button,
+    BorderSizePixel = 0,
+    Position = UDim2.new(1, -102, 0, 37),
+    Size = UDim2.fromOffset(92, 25),
+})
+create("UICorner", copy, { CornerRadius = UDim.new(0, 5) })
 copy.MouseButton1Click:Connect(function()
-    -- Clipboard access is not available in ordinary Roblox LocalScripts.
-    -- When no supported clipboard callback exists, show selectable text instead.
-    local clipboard = (type(setclipboard) == "function" and setclipboard)
-        or (type(toclipboard) == "function" and toclipboard)
-    if clipboard then
-        local ok = pcall(clipboard, "https://discord.gg/CP2RHTgbFT")
-        if ok then
-            copy.Text = "Copied!"
-            return
-        end
-    end
-    link.TextEditable = true
-    link:CaptureFocus()
-    copy.Text = "Select link"
+    invite:CaptureFocus()
+    invite.SelectionStart = 1
+    invite.CursorPosition = #invite.Text + 1
 end)
 
-toggle.MouseButton1Click:Connect(function()
-    content.Visible = not content.Visible
-    local expanded = content.Visible
-    panel.Size = UDim2.fromOffset(292, expanded and 122 or 43)
-    toggle.Text = expanded and "−" or "+"
+local expanded = true
+minimize.MouseButton1Click:Connect(function()
+    expanded = not expanded
+    card.Visible = expanded
+    panel.Size = UDim2.fromOffset(302, expanded and 140 or 44)
+    minimize.Text = expanded and "−" or "+"
 end)
 
--- Drag only our new overlay; never change an existing game UI's position.
-local dragging, startInput, startPosition = false, nil, nil
+-- Event-driven dragging. No polling, GetDescendants, RenderStepped or Heartbeat loops.
+local dragging = false
+local startPointer
+local startPanel
+local activeTouch
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1
         or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
-        startInput = input.Position
-        startPosition = panel.Position
+        startPointer = input.Position
+        startPanel = panel.Position
+        activeTouch = input.UserInputType == Enum.UserInputType.Touch and input or nil
     end
 end)
 header.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-        or input.UserInputType == Enum.UserInputType.Touch then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input == activeTouch then
         dragging = false
+        activeTouch = nil
     end
 end)
 UserInputService.InputChanged:Connect(function(input)
-    if not dragging then return end
-    if input.UserInputType ~= Enum.UserInputType.MouseMovement
-        and input.UserInputType ~= Enum.UserInputType.Touch then return end
-    local delta = input.Position - startInput
+    if not dragging or not startPointer or not startPanel then return end
+    local isMouse = activeTouch == nil and input.UserInputType == Enum.UserInputType.MouseMovement
+    local isTouch = activeTouch ~= nil and input == activeTouch
+    if not isMouse and not isTouch then return end
+    local delta = input.Position - startPointer
     panel.Position = UDim2.new(
-        startPosition.X.Scale, startPosition.X.Offset + delta.X,
-        startPosition.Y.Scale, startPosition.Y.Offset + delta.Y
+        startPanel.X.Scale, startPanel.X.Offset + delta.X,
+        startPanel.Y.Scale, startPanel.Y.Offset + delta.Y
     )
 end)
 
-print("[Cactus Hub] Independent Dragon TD cosmetic overlay created; original UI untouched.")
+-- No changes are made to any other script, GUI, or game instance.
