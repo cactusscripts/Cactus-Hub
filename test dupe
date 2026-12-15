@@ -1,40 +1,27 @@
--- Docs 
--- https://github.com/Cobruhehe/expert-octo-doodle
-
 local Arqel = loadstring(game:HttpGet("https://cdn.jnkie.com/arquelui.lua"))()
 
-Arqel.Appearance.Title = "Junkie"
-Arqel.Appearance.Icon = "rbxassetid://134697043118282"
-Arqel.Links.Discord = "Discord.gg/jnkie"
+Arqel.Appearance.Title = "Cactus Hub"
+Arqel.Appearance.Icon = "rbxassetid://YOUR_CACTUS_IMAGE_ID"
+Arqel.Links.Discord = "discord.gg/CP2RHTgbFT"
 Arqel.Storage.FileName = "Jnkie_key"
--- Arqel.Options.KeylessUI = true
 
-
-Arqel.Theme.Accent = Color3.fromRGB(110, 60, 255)
-Arqel.Theme.AccentHover = Color3.fromRGB(130, 90, 255)
-Arqel.Theme.Background = Color3.fromRGB(10, 10, 20)
-Arqel.Theme.Header = Color3.fromRGB(15, 15, 30)
-Arqel.Theme.Input = Color3.fromRGB(20, 20, 40)
+Arqel.Theme.Accent = Color3.fromRGB(35, 200, 75)
+Arqel.Theme.AccentHover = Color3.fromRGB(65, 235, 105)
+Arqel.Theme.Background = Color3.fromRGB(10, 18, 12)
+Arqel.Theme.Header = Color3.fromRGB(15, 28, 19)
+Arqel.Theme.Input = Color3.fromRGB(22, 38, 27)
 Arqel.Theme.Text = Color3.fromRGB(255, 255, 255)
-Arqel.Theme.TextDim = Color3.fromRGB(160, 160, 200)
-Arqel.Theme.Success = Color3.fromRGB(0, 220, 180)
+Arqel.Theme.TextDim = Color3.fromRGB(160, 185, 165)
+Arqel.Theme.Success = Color3.fromRGB(65, 230, 105)
 Arqel.Theme.Error = Color3.fromRGB(255, 70, 90)
-Arqel.Theme.StatusIdle = Color3.fromRGB(120, 100, 200)
-
+Arqel.Theme.StatusIdle = Color3.fromRGB(75, 190, 100)
 
 Arqel.Shop = {
-    Enabled = true,
-    Icon = "",
-    Title = "Get Premium",
-    Subtitle = "Instant delivery • 24/7 support",
-    ButtonText = "Buy",
-    Link = "jnkie.com"
+    Enabled = false
 }
-
 
 Arqel:LaunchJunkie({
     Service = "Cactus Hub",
     Identifier = "1249115",
     Provider = "Cactus Hub"
 })
-    
