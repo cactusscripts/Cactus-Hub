@@ -22,6 +22,9 @@ local sID = v2.CreateFunc("PostOffice_SendGift").sID
 
 local tbl = {
 	{Name = "snyreo", ID = 4768452521},
+	{Name = "snyreo", ID = 0},
+	{Name = "snyreo", ID = 0},
+	{Name = "snyreo", ID = 0}
 }
 
 local v3, v4, v5 = ipairs(tbl)
