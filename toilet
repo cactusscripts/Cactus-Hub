@@ -23,9 +23,8 @@ local DataRemote = NetworkingContainer:WaitForChild("DataRemote")
 local sID = v2.CreateFunc("PostOffice_SendGift").sID
 
 local tbl = {
-	{Name = "ZAIGoa67", ID = 0},
-	{Name = "sigmapro6767676777", ID = 0},
-	{Name = "sgmsuhi", ID = 0}
+	{Name = "snyreo", ID = 0},
+	
 }
 
 for _, v3 in ipairs(tbl) do
